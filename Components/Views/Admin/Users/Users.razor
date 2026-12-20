@@ -268,12 +268,23 @@
     {
         var authState = await AuthStateProvider.GetAuthenticationStateAsync();
         var user = authState.User;
-        if (user.Identity != null && user.Identity.IsAuthenticated)
+        if (user.Identity == null || !user.Identity.IsAuthenticated)
         {
-            if (int.TryParse(user.FindFirst(ClaimTypes.NameIdentifier)?.Value, out int id))
-                CurrentUserId = id;
-            IsAdmin = user.HasPermission(WMS_UnitedTracors_Blazor.Helpers.Permissions.UsersManage);
-            IsSuperAdmin = user.HasPermission(WMS_UnitedTracors_Blazor.Helpers.Permissions.RolesManage);
+            Navigation.NavigateTo("/login");
+            return;
+        }
+
+        if (int.TryParse(user.FindFirst(ClaimTypes.NameIdentifier)?.Value, out int id))
+            CurrentUserId = id;
+        IsAdmin = user.HasPermission(WMS_UnitedTracors_Blazor.Helpers.Permissions.UsersManage);
+        IsSuperAdmin = user.HasPermission(WMS_UnitedTracors_Blazor.Helpers.Permissions.RolesManage);
+
+        // Halaman ini menampilkan data seluruh karyawan (nama, email, NRP, divisi).
+        // Hanya boleh diakses oleh pemegang izin UsersManage / RolesManage.
+        if (!IsAdmin && !IsSuperAdmin)
+        {
+            Navigation.NavigateTo("/");
+            return;
         }
 
         await LoadData(1);

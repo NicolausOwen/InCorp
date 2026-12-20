@@ -1738,11 +1738,29 @@
         var authState = await AuthStateProvider.GetAuthenticationStateAsync();
         var user = authState.User;
 
-        if (user.Identity != null && user.Identity.IsAuthenticated)
+        if (user.Identity == null || !user.Identity.IsAuthenticated)
         {
-            if (int.TryParse(user.FindFirst(ClaimTypes.NameIdentifier)?.Value, out int id))
-                CurrentUserId = id;
-            UserRole = user.FindFirst(ClaimTypes.Role)?.Value;
+            Navigation.NavigateTo("/login");
+            return;
+        }
+
+        if (int.TryParse(user.FindFirst(ClaimTypes.NameIdentifier)?.Value, out int id))
+            CurrentUserId = id;
+        UserRole = user.FindFirst(ClaimTypes.Role)?.Value;
+
+        // Dasbor persetujuan: hanya untuk pemegang peran approval (data tetap difilter
+        // lagi di ApprovalService, ini cuma lapisan tambahan supaya tidak nyasar ke sini).
+        bool hasApprovalAccess = user.HasPermission(WMS_UnitedTracors_Blazor.Helpers.Permissions.ApprovalStage1) ||
+            user.HasPermission(WMS_UnitedTracors_Blazor.Helpers.Permissions.ApprovalStage2) ||
+            user.HasPermission(WMS_UnitedTracors_Blazor.Helpers.Permissions.ApprovalReturn) ||
+            user.HasPermission(WMS_UnitedTracors_Blazor.Helpers.Permissions.ApprovalHandover) ||
+            user.HasPermission(WMS_UnitedTracors_Blazor.Helpers.Permissions.ApprovalHandoverFinal) ||
+            user.HasPermission(WMS_UnitedTracors_Blazor.Helpers.Permissions.ApprovalManager) ||
+            user.HasPermission(WMS_UnitedTracors_Blazor.Helpers.Permissions.UsersManage);
+        if (!hasApprovalAccess)
+        {
+            Navigation.NavigateTo("/");
+            return;
         }
 
         await LoadData();

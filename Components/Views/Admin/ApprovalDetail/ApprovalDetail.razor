@@ -428,16 +428,32 @@
     {
         var authState = await AuthStateProvider.GetAuthenticationStateAsync();
         userPrincipal = authState.User;
-        if (userPrincipal.Identity?.IsAuthenticated == true)
+        if (userPrincipal.Identity?.IsAuthenticated != true)
         {
-            var userIdClaim = userPrincipal.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-            if (int.TryParse(userIdClaim, out int id))
-            {
-                CurrentUserId = id;
-            }
-            UserRole = userPrincipal.FindFirst(ClaimTypes.Role)?.Value ?? "";
+            Navigation.NavigateTo("/login");
+            return;
         }
-        
+
+        var userIdClaim = userPrincipal.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        if (int.TryParse(userIdClaim, out int id))
+        {
+            CurrentUserId = id;
+        }
+        UserRole = userPrincipal.FindFirst(ClaimTypes.Role)?.Value ?? "";
+
+        bool hasApprovalAccess = userPrincipal.HasPermission(WMS_UnitedTracors_Blazor.Helpers.Permissions.ApprovalStage1) ||
+            userPrincipal.HasPermission(WMS_UnitedTracors_Blazor.Helpers.Permissions.ApprovalStage2) ||
+            userPrincipal.HasPermission(WMS_UnitedTracors_Blazor.Helpers.Permissions.ApprovalReturn) ||
+            userPrincipal.HasPermission(WMS_UnitedTracors_Blazor.Helpers.Permissions.ApprovalHandover) ||
+            userPrincipal.HasPermission(WMS_UnitedTracors_Blazor.Helpers.Permissions.ApprovalHandoverFinal) ||
+            userPrincipal.HasPermission(WMS_UnitedTracors_Blazor.Helpers.Permissions.ApprovalManager) ||
+            userPrincipal.HasPermission(WMS_UnitedTracors_Blazor.Helpers.Permissions.UsersManage);
+        if (!hasApprovalAccess)
+        {
+            Navigation.NavigateTo("/");
+            return;
+        }
+
         DashboardState.OnDashboardUpdated += DashboardUpdated;
         await LoadGroupData();
     }
