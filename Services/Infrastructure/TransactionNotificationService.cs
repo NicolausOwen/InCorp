@@ -362,7 +362,7 @@ public class TransactionNotificationService
                     <p style='font-size: 16px; margin-bottom: 0;'>{message}</p>
                 </div>
                 <div style='background-color: #fafafa; padding: 20px; text-align: center; font-size: 13px; color: #71717a; border-top: 1px solid #e4e4e7;'>
-                    <p style='margin: 0;'>Pesan ini dikirim secara otomatis oleh Sistem Manajemen Inventaris United Tractors.</p>
+                    <p style='margin: 0;'>Pesan ini dikirim secara otomatis oleh Sistem Manajemen Inventaris InCorp.</p>
                     <p style='margin: 5px 0 0 0;'>Mohon tidak membalas email ini.</p>
                 </div>
             </div>

@@ -74,8 +74,8 @@ public class PasswordResetService
 
         string resetLink = $"{effectiveBaseUrl}/reset-password?token={token}";
 
-        // Prepare email HTML template with United Tractors InCorp WMS branding
-        string emailSubject = "Atur Ulang Password Akun - WMS InCorp United Tractors";
+        // Prepare email HTML template with InCorp WMS branding
+        string emailSubject = "Atur Ulang Password Akun - WMS InCorp";
         string emailBody = $@"
         <!DOCTYPE html>
         <html>
@@ -93,7 +93,7 @@ public class PasswordResetService
                             <tr>
                                 <td style='background-color: #1a1a1a; padding: 28px 24px; text-align: center;'>
                                     <h1 style='margin: 0; color: #ffcc00; font-size: 22px; font-weight: 800; letter-spacing: -0.02em;'>UNITED TRACTORS</h1>
-                                    <p style='margin: 4px 0 0 0; color: #a09e99; font-size: 13px; font-weight: 500;'>Corporate University (CorpU) &bull; InCorp WMS</p>
+                                    <p style='margin: 4px 0 0 0; color: #a09e99; font-size: 13px; font-weight: 500;'>InCorp WMS</p>
                                 </td>
                             </tr>
                             <!-- Content -->
@@ -136,7 +136,7 @@ public class PasswordResetService
                             <tr>
                                 <td style='background-color: #f4f4f5; padding: 16px 24px; text-align: center; border-top: 1px solid #e4e4e7;'>
                                     <p style='margin: 0; font-size: 11px; color: #71717a; font-weight: 500;'>
-                                        &copy; 2026 United Tractors Corporate University (CorpU) &bull; InCorp WMS
+                                        &copy; 2026 InCorp WMS
                                     </p>
                                 </td>
                             </tr>

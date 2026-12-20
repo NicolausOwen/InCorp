@@ -259,15 +259,15 @@ namespace WMS_UnitedTracors_Blazor.Services
                         // Header row (Logos and Title)
                         column.Item().Row(row =>
                         {
-                            row.AutoItem().Width(120).Padding(10).AlignCenter().AlignMiddle()
-                               .Image(Path.Combine(wwwrootPath, "img", "ut.png"));
+                            row.AutoItem().Width(90).Padding(10).AlignCenter().AlignMiddle()
+                               .Image(Path.Combine(wwwrootPath, "img", "incorp-icon.png"));
                             
                             row.RelativeItem().BorderLeft(1.5f).BorderRight(1.5f).BorderColor(Colors.Black)
                                .Padding(10).AlignCenter().AlignMiddle()
                                .Text(title).FontSize(13).Bold();
 
-                            row.AutoItem().Width(100).Padding(10).AlignCenter().AlignMiddle()
-                               .Image(Path.Combine(wwwrootPath, "img", "corpu.png"));
+                            row.AutoItem().Width(150).Padding(10).AlignCenter().AlignMiddle()
+                               .Image(Path.Combine(wwwrootPath, "img", "incorp.png"));
                         });
 
                         // Top border before metadata

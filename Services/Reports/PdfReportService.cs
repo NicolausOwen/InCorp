@@ -425,8 +425,8 @@ namespace WMS_UnitedTracors_Blazor.Services
 
         private void ComposeHeader(IContainer container, string title, string wwwrootPath)
         {
-            var utLogo = Path.Combine(wwwrootPath, "img", "ut.png");
-            var corpuLogo = Path.Combine(wwwrootPath, "img", "corpu.png");
+            var utLogo = Path.Combine(wwwrootPath, "img", "incorp-icon.png");
+            var corpuLogo = Path.Combine(wwwrootPath, "img", "incorp.png");
 
             container.PaddingBottom(12).BorderBottom(2).BorderColor("#1a1a2e").PaddingBottom(8).Row(row =>
             {
@@ -434,7 +434,7 @@ namespace WMS_UnitedTracors_Blazor.Services
                 row.RelativeItem().Column(column =>
                 {
                     column.Item().AlignCenter().Text(title).FontSize(14).SemiBold().FontColor("#1a1a2e");
-                    column.Item().AlignCenter().Text("Warehouse Management System - United Tractors").FontSize(8).FontColor("#6b7280");
+                    column.Item().AlignCenter().Text("Warehouse Management System - InCorp").FontSize(8).FontColor("#6b7280");
                 });
                 row.ConstantItem(120).Height(35).AlignRight().Image(File.Exists(corpuLogo) ? corpuLogo : Path.Combine(wwwrootPath, "img", "logo.svg")).FitArea();
             });
@@ -442,14 +442,14 @@ namespace WMS_UnitedTracors_Blazor.Services
 
         private void ComposeFooter(IContainer container, string wwwrootPath)
         {
-            var movingLogo = Path.Combine(wwwrootPath, "img", "moving.png");
+            var footerIcon = Path.Combine(wwwrootPath, "img", "incorp-icon.png");
 
             container.BorderTop(1).BorderColor("#e5e7eb").PaddingTop(6).Row(row =>
             {
-                row.RelativeItem().Text($"Dicetak pada {DateTime.Now:dd MMM yyyy HH:mm:ss} | WMS United Tractors").FontSize(7.5f).FontColor("#9ca3af");
-                if (File.Exists(movingLogo))
+                row.RelativeItem().Text($"Dicetak pada {DateTime.Now:dd MMM yyyy HH:mm:ss} | WMS InCorp").FontSize(7.5f).FontColor("#9ca3af");
+                if (File.Exists(footerIcon))
                 {
-                    row.ConstantItem(100).Height(20).AlignRight().Image(movingLogo).FitArea();
+                    row.ConstantItem(24).Height(20).AlignRight().Image(footerIcon).FitArea();
                 }
             });
         }
