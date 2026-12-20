@@ -1,0 +1,680 @@
+/* ==========================================================================
+   USER DASHBOARD (HOME) - SPECIALIZED CSS
+   ========================================================================== */
+
+.home-container {
+  width: 100%;
+  min-height: 100vh;
+  padding: 24px 20px 96px 20px;
+  box-sizing: border-box;
+}
+
+@media (min-width: 768px) {
+  .home-container {
+    padding: 28px 36px 48px 36px;
+  }
+}
+
+/* Hero Section (Staff / Mobile) */
+.home-hero {
+  margin-bottom: 24px;
+}
+
+.home-greeting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.home-greeting-sub {
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: #7a3d00;
+  opacity: 0.85;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  margin: 0;
+}
+
+.home-greeting-title {
+  font-size: var(--font-size-xl);
+  font-weight: 800;
+  color: #92400e;
+  line-height: 1.2;
+  margin: 4px 0 0 0;
+}
+
+.home-profile-avatar-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-full);
+  background-color: #f7f7f7;
+  color: #7a3d00;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: var(--shadow-sm);
+  transition: background-color 0.15s ease;
+}
+
+.home-profile-avatar-btn:hover {
+  background-color: #e5e5e5;
+}
+
+/* Sisa Kredit Card */
+.home-credit-card {
+  border-radius: var(--radius-xl);
+  padding: 16px 20px;
+  border: 1px solid rgba(251, 191, 36, 0.4);
+  background: linear-gradient(135deg, #f59e0b 0%, #fbbf24 52%, #d97706 100%);
+  color: #ffffff;
+  box-shadow: inset 0 2px 4px rgba(0,0,0,0.06);
+}
+
+.home-credit-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.home-credit-label {
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: rgba(255, 255, 255, 0.9);
+  margin: 0;
+}
+
+.home-credit-toggle {
+  background: none;
+  border: none;
+  padding: 0;
+  color: rgba(255, 255, 255, 0.9);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.65rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.home-credit-toggle:hover {
+  color: #ffffff;
+}
+
+.home-credit-amount {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.home-credit-number {
+  font-size: 2rem;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.1);
+}
+
+.home-credit-unit {
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.8);
+  margin-bottom: 2px;
+}
+
+/* 4 Action Icons */
+.home-action-row {
+  background-color: #ffffff;
+  border: 1px solid #e5e3dc;
+  border-radius: var(--radius-xl);
+  padding: 16px;
+  box-shadow: var(--shadow-sm);
+  margin-top: 16px;
+}
+
+.home-action-grid {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-around;
+  gap: 8px;
+}
+
+.home-action-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  flex: 1;
+  text-decoration: none;
+  transition: transform 0.1s ease;
+}
+
+.home-action-item:active {
+  transform: scale(0.95);
+}
+
+.home-action-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-lg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: var(--shadow-xs);
+}
+
+.home-action-title {
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: var(--zinc-600);
+  line-height: 1.2;
+}
+
+/* ==========================================================================
+   METRICS GRID (4 CARDS)
+   ========================================================================== */
+.home-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 14px;
+  margin-bottom: 24px;
+}
+
+@media (min-width: 1024px) {
+  .home-metrics-grid {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 20px;
+  }
+}
+
+.home-metric-card {
+  background-color: #ffffff;
+  border: 1px solid #e5e3dc;
+  border-left-width: 4px;
+  border-left-style: solid;
+  border-radius: 14px;
+  padding: 18px 24px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  transition: all 0.25s ease;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.home-metric-card:hover {
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.06);
+  transform: translateY(-1px);
+}
+
+.home-metric-card--yellow {
+  border-left-color: #e8a000;
+}
+.home-metric-card--yellow:hover {
+  border-color: #e8a000;
+}
+
+.home-metric-card--green {
+  border-left-color: #1a7a30;
+}
+.home-metric-card--green:hover {
+  border-color: #1a7a30;
+}
+
+.home-metric-card--danger {
+  border-left-color: #d94040;
+}
+.home-metric-card--danger:hover {
+  border-color: #d94040;
+}
+
+.home-metric-label {
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #8a8780;
+  margin: 0 0 6px 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-metric-value {
+  font-size: 2.25rem;
+  font-weight: 800;
+  color: #1a1a1a;
+  line-height: 1;
+  margin: 0;
+}
+
+@media (max-width: 1024px) {
+  .home-metric-value {
+    font-size: 1.75rem;
+  }
+}
+
+.home-metric-value--danger {
+  color: #d94040 !important;
+}
+
+.home-metric-val-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.home-metric-badge-warning {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  background-color: #fef3c7;
+  border: 1px solid #fde68a;
+  color: #92400e;
+  font-size: 0.62rem;
+  font-weight: 700;
+  border-radius: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.home-metric-badge-danger-excl {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: #fef0f0;
+  color: #d94040;
+  font-weight: 800;
+  border: 1px solid #f8c0c0;
+  font-size: 1rem;
+  line-height: 1;
+  margin-left: 8px;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   TO DO LIST WIDGET
+   ========================================================================== */
+.home-todo-card {
+  background: #ffffff;
+  border: 1px solid #e5e3dc;
+  border-radius: 16px;
+  padding: 18px 24px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+  margin-bottom: 24px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.home-todo-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  user-select: none;
+  gap: 8px;
+}
+
+.home-todo-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.home-todo-title {
+  font-size: 1rem;
+  font-weight: 700;
+  color: #1a1a1a;
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+
+.home-todo-dot-ping {
+  position: relative;
+  display: inline-flex;
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+}
+
+.home-todo-dot-ping-anim {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background-color: #f87171;
+  opacity: 0.75;
+  animation: ping 1.5s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+.home-todo-dot-ping-inner {
+  position: relative;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #ef4444;
+}
+
+.home-todo-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  background-color: #d94040;
+  color: #ffffff;
+  font-size: 0.62rem;
+  font-weight: 700;
+  border-radius: 9999px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  flex-shrink: 0;
+}
+
+.home-todo-badge--neutral {
+  background-color: #f4f4f5;
+  color: #52525b;
+  border: 1px solid #e4e4e7;
+}
+
+.home-todo-chevron {
+  color: #a1a1aa;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+}
+
+.home-todo-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px;
+  background-color: #faf9f5;
+  border: 1px solid #e5e3dc;
+  border-radius: var(--radius-md);
+  margin-bottom: 10px;
+  transition: all 0.2s ease;
+  gap: 12px;
+}
+
+.home-todo-item:hover {
+  border-color: var(--ut-gold);
+  background-color: #ffffff;
+  box-shadow: var(--shadow-sm);
+}
+
+@keyframes ping {
+  75%, 100% {
+    transform: scale(2);
+    opacity: 0;
+  }
+}
+
+/* ==========================================================================
+   CHARTS & OPERATIONAL WIDGETS (3 CARDS)
+   ========================================================================== */
+.home-charts-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 20px;
+  margin-bottom: 32px;
+}
+
+@media (min-width: 1024px) {
+  .home-charts-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 24px;
+  }
+}
+
+.home-chart-card {
+  min-width: 0;
+  border-radius: 16px;
+  border: 1px solid #e5e3dc;
+  background-color: #ffffff;
+  padding: 22px 24px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+  display: flex;
+  flex-direction: column;
+  min-height: 280px;
+}
+
+.home-chart-title {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  color: #8a8780;
+  margin: 0 0 14px 0;
+}
+
+.home-chart-canvas-box {
+  position: relative;
+  width: 100%;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 180px;
+}
+
+.home-chart-canvas-box canvas {
+  max-height: 180px !important;
+  width: 100% !important;
+}
+
+.home-chart-legend {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid #f0ede5;
+  font-size: 0.7rem;
+  color: #5a5855;
+  font-weight: 600;
+  flex-wrap: wrap;
+}
+
+.home-chart-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.home-chart-legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* Merch / Borrow Slide Toggle */
+.home-item-toggle {
+  position: relative;
+  display: flex;
+  background-color: #f0ede5;
+  border-radius: var(--radius-full);
+  padding: 2px;
+}
+
+.home-item-tab {
+  position: relative;
+  z-index: 10;
+  padding: 4px 14px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  border-radius: var(--radius-full);
+  border: none;
+  background: transparent;
+  color: #8a8880;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.home-item-tab--active {
+  color: #1a1a1a !important;
+  background-color: #ffffff !important;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+}
+
+/* Low Stock Products List */
+.home-lowstock-list {
+  max-height: 220px;
+  overflow-y: auto;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: #e5e3dc transparent;
+}
+
+.home-lowstock-list::-webkit-scrollbar {
+  width: 4px;
+}
+
+.home-lowstock-list::-webkit-scrollbar-thumb {
+  background-color: #e5e3dc;
+  border-radius: 4px;
+}
+
+.home-lowstock-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.home-lowstock-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-bottom: 1px solid #f5f3ee;
+}
+
+.home-lowstock-item:last-child {
+  border-bottom: none;
+}
+
+.home-lowstock-name {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #1a1a1a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-right: 12px;
+  line-height: 1.3;
+}
+
+.home-lowstock-qty {
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+
+.home-lowstock-qty--danger {
+  color: #d94040;
+}
+
+.home-lowstock-qty--gold {
+  color: #e8a000;
+}
+
+.home-lowstock-unit {
+  font-size: 0.6rem;
+  color: #8a8780;
+  font-weight: 500;
+  margin-left: 2px;
+}
+
+.home-lowstock-scroll-hint {
+  text-align: center;
+  padding-top: 12px;
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: #8a8780;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin-top: auto;
+}
+
+/* Catalog Shortcut Cards (for non-staff) */
+.home-shortcuts-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  margin-bottom: 32px;
+}
+
+@media (min-width: 640px) {
+  .home-shortcuts-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.home-shortcut-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 20px;
+  background-color: #fffbeb;
+  border: 1px solid #f9e29c;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  text-decoration: none;
+  transition: all 0.2s ease;
+}
+
+.home-shortcut-card:hover {
+  border-color: var(--ut-gold);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-2px);
+}
+
+.home-shortcut-icon {
+  padding: 12px;
+  background-color: #fef3c7;
+  border-radius: var(--radius-lg);
+  color: #b45309;
+  flex-shrink: 0;
+  transition: background-color 0.2s ease;
+}
+
+.home-shortcut-card:hover .home-shortcut-icon {
+  background-color: #fde68a;
+}
+
+.home-shortcut-title {
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  color: #1a1a1a;
+  margin: 0;
+}
+
+.home-shortcut-card:hover .home-shortcut-title {
+  color: var(--ut-gold);
+}
+
+.home-shortcut-desc {
+  font-size: var(--font-size-xs);
+  color: var(--ut-muted);
+  margin: 2px 0 0 0;
+}
+
+/* Footer */
+.home-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 32px;
+  padding-top: 24px;
+  border-top: 1px solid #e5e3dc;
+  font-size: 0.72rem;
+  color: var(--ut-muted);
+}

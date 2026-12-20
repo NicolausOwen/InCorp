@@ -1,0 +1,73 @@
+/* ==========================================================================
+   QUICK ACTION SPECIALIZED CSS
+   ========================================================================== */
+
+.quick-action-card {
+  border-top-width: 4px;
+  border-top-style: solid;
+  border-top-color: var(--zinc-300);
+}
+
+.quick-action-card--approve {
+  border-top-color: var(--ut-success);
+}
+
+.quick-action-card--reject {
+  border-top-color: var(--ut-danger);
+}
+
+.quick-action-card--revise {
+  border-top-color: var(--ut-warning);
+}
+
+.quick-action-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 16px;
+}
+
+.quick-action-spinner {
+  width: 32px;
+  height: 32px;
+  border: 3px solid var(--zinc-200);
+  border-top-color: var(--zinc-900);
+  border-radius: 50%;
+  animation: qa-spin 0.8s linear infinite;
+}
+
+@keyframes qa-spin {
+  to { transform: rotate(360deg); }
+}
+
+.quick-action-alert {
+  padding: 16px;
+  border-radius: var(--radius-md);
+  margin-bottom: 24px;
+  border: 1px solid transparent;
+}
+
+.quick-action-alert--success {
+  background-color: var(--ut-success-bg);
+  border-color: var(--ut-success-border);
+  color: var(--ut-success-text);
+}
+
+.quick-action-alert--danger {
+  background-color: var(--ut-danger-bg);
+  border-color: var(--ut-danger-border);
+  color: var(--ut-danger-text);
+}
+
+.quick-action-alert-header {
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+  gap: 8px;
+}
+
+.quick-action-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 16px;
+}

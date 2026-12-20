@@ -1,0 +1,24 @@
+@if (IsVisible)
+{
+    <div class="loading-overlay-backdrop">
+        <div class="loading-overlay-card">
+            <div class="loading-overlay-spinner"></div>
+            <h4 class="loading-overlay-msg">@Message</h4>
+            @if (!string.IsNullOrEmpty(SubMessage))
+            {
+                <p class="loading-overlay-sub">@SubMessage</p>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public bool IsVisible { get; set; } = false;
+
+    [Parameter]
+    public string Message { get; set; } = "Memuat data...";
+
+    [Parameter]
+    public string? SubMessage { get; set; } = "Mohon tunggu sebentar...";
+}

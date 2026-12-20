@@ -1,0 +1,28 @@
+@using WMS_UnitedTracors_Blazor.Services
+@inject CartService CartService
+@implements IDisposable
+@rendermode InteractiveServer
+
+<button type="button" @onclick="CartService.ShowCart" class="relative flex items-center justify-center w-[34px] h-[34px] rounded-lg border border-[#2a2a2a] hover:border-[#e8a000] bg-none text-[#e8a000] hover:bg-[rgba(232,160,0,0.08)] focus:outline-none outline-none transition-colors duration-150 cursor-pointer" title="Daftar Pengajuan" aria-label="Buka Daftar Pengajuan">
+    <svg class="w-5 h-5 stroke-current fill-none stroke-[2] stroke-linecap-round stroke-linejoin-round" viewBox="0 0 24 24">
+        <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/>
+    </svg>
+    @if (CartService.Items.Any())
+    {
+        <span class="absolute -top-1.5 -right-1.5 inline-flex items-center justify-center min-w-[1.2rem] h-[1.2rem] px-1 bg-[#d94040] text-white text-[0.6rem] font-bold rounded-full shadow-sm border-2 border-[#1a1a1a]">
+            @CartService.Items.Sum(i => i.Quantity)
+        </span>
+    }
+</button>
+
+@code {
+    protected override void OnInitialized()
+    {
+        CartService.OnChange += StateHasChanged;
+    }
+    
+    public void Dispose()
+    {
+        CartService.OnChange -= StateHasChanged;
+    }
+}

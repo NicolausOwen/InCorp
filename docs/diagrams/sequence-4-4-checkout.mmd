@@ -1,0 +1,51 @@
+sequenceDiagram
+    autonumber
+    actor P as Pemohon
+    participant UI as CartCheckout (Blazor)
+    participant TS as TransactionService
+    participant DB as Database MySQL
+    participant NS as TransactionNotificationService
+    participant PDF as PdfReceiptService
+
+    P->>UI: Isi data kegiatan, tanggal pinjam, lalu klik Checkout
+    UI->>TS: StoreTransactionAsync(model, userId)
+    TS->>TS: Validasi input (kuantitas, tanggal, durasi maks. 10 hari)
+
+    alt Input tidak valid
+        TS-->>UI: Pesan kesalahan
+        UI-->>P: Tampilkan pesan kesalahan
+    else Input valid
+        TS->>TS: Buat group_id (GUID) per jenis permohonan
+        TS->>DB: BEGIN TRANSACTION
+        loop Setiap barang di keranjang
+            TS->>DB: Ambil stok products / product_variants
+            DB-->>TS: Data stok
+        end
+
+        alt Stok tidak mencukupi
+            TS->>DB: ROLLBACK
+            TS-->>UI: "Stok tidak mencukupi"
+            UI-->>P: Tampilkan pesan kesalahan
+        else Stok mencukupi
+            opt Terdapat barang Giveaway
+                TS->>DB: Periksa dan kurangi saldo users.poin
+            end
+            TS->>DB: Kurangi stok products / product_variants
+            TS->>DB: Simpan transactions (status PENDING_STAFF_INVENTORY)
+            TS->>DB: Simpan stock_logs (stok sebelum dan sesudah)
+            TS->>DB: COMMIT
+            TS->>NS: NotifyRequestCreatedAsync(transaksi)
+            NS-->>NS: Kirim surel permintaan baru
+            TS-->>UI: Checkout berhasil
+            UI-->>P: Tampilkan pesan berhasil
+
+            P->>UI: Unduh bukti pengajuan
+            UI->>TS: GetTransactionsByGroupIdAsync(group_id)
+            TS->>DB: Ambil transaksi berdasarkan group_id
+            DB-->>TS: Data transaksi
+            TS-->>UI: Daftar transaksi
+            UI->>PDF: GenerateReceiptRequest(transaksi)
+            PDF-->>UI: File PDF bukti pengajuan
+            UI-->>P: Tampilkan PDF
+        end
+    end

@@ -1,0 +1,53 @@
+sequenceDiagram
+    autonumber
+    actor A as Approver (Staff Inventaris / Admin / Manager)
+    participant UI as ApprovalDashboard (Blazor)
+    participant AS as ApprovalService
+    participant DB as Database MySQL
+    participant NS as TransactionNotificationService
+    participant ES as EmailService (SMTP)
+    actor P as Pemohon
+
+    A->>UI: Buka dasbor persetujuan
+    UI->>AS: GetApprovalsAsync(userId, role)
+    AS->>DB: Ambil transaksi sesuai tahap, permission, dan kategori
+    DB-->>AS: Daftar transaksi menunggu persetujuan
+    AS-->>UI: Daftar per group_id
+    UI-->>A: Tampilkan antrean persetujuan
+
+    A->>UI: Pilih keputusan dan isi catatan
+    alt Setujui
+        UI->>AS: ApproveAsync(id, catatan, userId, role)
+        AS->>DB: Periksa permission (user_admin_roles, admin_roles)
+        alt Tahap 1 Staff Inventaris
+            AS->>DB: Ubah status menjadi PENDING_ADMIN
+        else Tahap 2 Admin, transaksi Borrow
+            AS->>DB: Ubah status menjadi WAITING_HANDOVER
+        else Tahap 2 Admin, transaksi Giveaway
+            AS->>DB: Ubah status menjadi PENDING_MANAGER
+        else Tahap 3 Manager, transaksi Giveaway
+            AS->>DB: Ubah status menjadi WAITING_HANDOVER
+        end
+        AS->>NS: NotifyBatchResultAsync(APPROVE)
+        NS->>ES: SendEmailAsync(surel status ke pemohon)
+        NS->>DB: Ambil surel approver tahap berikutnya (kategori dan permission)
+        DB-->>NS: Daftar surel approver
+        NS->>ES: SendEmailToMultipleAsync(surel ke approver berikutnya)
+    else Tolak
+        UI->>AS: RejectAsync(id, alasan, userId, role)
+        AS->>DB: Ubah status menjadi REJECTED
+        AS->>DB: Kembalikan stok dan simpan stock_logs
+        opt Transaksi Giveaway
+            AS->>DB: Kembalikan saldo users.poin
+        end
+        AS->>NS: NotifyBatchResultAsync(REJECT, alasan)
+        NS->>ES: SendEmailAsync(surel penolakan ke pemohon)
+    else Minta revisi
+        UI->>AS: RequestRevisionAsync(id, catatan, userId, role)
+        AS->>DB: Ubah status menjadi REVISION_BY_(tahap)
+        AS->>NS: NotifyBatchResultAsync(REVISE, catatan)
+        NS->>ES: SendEmailAsync(surel revisi ke pemohon)
+    end
+    ES-->>P: Surel pemberitahuan status
+    AS-->>UI: Hasil proses
+    UI-->>A: Perbarui antrean persetujuan

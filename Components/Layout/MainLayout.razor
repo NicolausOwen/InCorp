@@ -1,0 +1,18 @@
+@inherits LayoutComponentBase
+@inject Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager Navigation
+
+<div class="ut-shell-root">
+    <NavMenu />
+
+    <!-- Page Content -->
+    <main class="main-wrapper">
+        @Body
+    </main>
+
+    <!-- Global Cart Modal -->
+    <CartCheckout />
+
+    <!-- First Login Profile Completion Modal -->
+    <FirstLoginModal />
+</div>

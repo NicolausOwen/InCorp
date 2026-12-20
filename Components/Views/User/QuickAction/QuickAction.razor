@@ -1,0 +1,228 @@
+@page "/transaction/quick-action/{Id:int}"
+@using Microsoft.AspNetCore.Authorization
+@using System.Security.Claims
+@using WMS_UnitedTracors_Blazor.Services
+@attribute [Authorize]
+@inject ApprovalService ApprovalService
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider AuthStateProvider
+@inject IJSRuntime JSRuntime
+
+<PageTitle>Sistem Inventaris - Aksi Cepat Transaksi</PageTitle>
+
+<div class="ut-container ut-container--narrow">
+    <div class="ut-card quick-action-card @GetBorderModifier()">
+        <h2 class="ut-card__title" style="margin-bottom: 16px;">Aksi Cepat Transaksi #@Id</h2>
+        
+        @if (isLoading)
+        {
+            <div class="quick-action-loading">
+                <div class="quick-action-spinner"></div>
+                <span style="margin-left: 12px; color: var(--zinc-600);">Memproses...</span>
+            </div>
+        }
+        else if (isSuccess)
+        {
+            <div class="quick-action-alert quick-action-alert--success">
+                <div class="quick-action-alert-header">
+                    <svg style="width: 20px; height: 20px;" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"></path></svg>
+                    <span>Berhasil!</span>
+                </div>
+                <p style="margin-top: 8px; font-size: var(--font-size-sm);">@successMessage</p>
+            </div>
+            
+            <button @onclick="GoToDashboard" class="ut-btn ut-btn--dark">Kembali ke Beranda</button>
+        }
+        else if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="quick-action-alert quick-action-alert--danger">
+                <p style="font-weight: 600;">Terjadi Kesalahan</p>
+                <p style="font-size: var(--font-size-sm); margin-top: 4px;">@errorMessage</p>
+            </div>
+            
+            <button @onclick="GoToDashboard" class="ut-btn ut-btn--dark">Kembali ke Beranda</button>
+        }
+        else
+        {
+            @if (Action?.ToLower() == "reject")
+            {
+                <div class="ut-form-group">
+                    <label class="ut-form-label ut-form-label--required">Alasan Penolakan</label>
+                    <textarea @bind="notes" class="ut-form-control" rows="4" placeholder="Masukkan alasan kenapa transaksi ini ditolak..."></textarea>
+                </div>
+                <div class="quick-action-actions">
+                    <button @onclick="SubmitReject" class="ut-btn ut-btn--danger" disabled="@isSubmitting">
+                        @if (isSubmitting) { <span>Menyimpan...</span> } else { <span>Tolak Transaksi</span> }
+                    </button>
+                    <button @onclick="GoToDashboard" class="ut-btn ut-btn--secondary">Batal</button>
+                </div>
+            }
+            else if (Action?.ToLower() == "revise")
+            {
+                <div class="ut-form-group">
+                    <label class="ut-form-label ut-form-label--required">Catatan Revisi</label>
+                    <textarea @bind="notes" class="ut-form-control" rows="4" placeholder="Masukkan detail apa yang perlu direvisi..."></textarea>
+                </div>
+                <div class="quick-action-actions">
+                    <button @onclick="SubmitRevise" class="ut-btn ut-btn--primary" disabled="@isSubmitting">
+                        @if (isSubmitting) { <span>Menyimpan...</span> } else { <span>Minta Revisi</span> }
+                    </button>
+                    <button @onclick="GoToDashboard" class="ut-btn ut-btn--secondary">Batal</button>
+                </div>
+            }
+            else
+            {
+                <div style="background-color: var(--zinc-100); padding: 16px; border-radius: var(--radius-md);">
+                    <p style="color: var(--zinc-600); margin: 0;">Aksi tidak dikenali atau parameter tidak lengkap.</p>
+                </div>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+    [Parameter] [SupplyParameterFromQuery(Name = "action")] public string? Action { get; set; }
+
+    private bool isLoading = true;
+    private bool isSubmitting = false;
+    private bool isSuccess = false;
+    private string? errorMessage;
+    private string? successMessage;
+    private string notes = "";
+
+    private int currentUserId;
+    private string? userRole;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            var user = authState.User;
+
+            if (user.Identity?.IsAuthenticated == true)
+            {
+                var idClaim = user.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                if (!string.IsNullOrEmpty(idClaim) && int.TryParse(idClaim, out int uid))
+                {
+                    currentUserId = uid;
+                }
+                userRole = user.FindFirst(ClaimTypes.Role)?.Value;
+            }
+
+            if (currentUserId <= 0)
+            {
+                errorMessage = "Sesi Anda tidak valid. Silakan login ulang.";
+                isLoading = false;
+                return;
+            }
+
+            if (Action?.ToLower() == "approve")
+            {
+                await SubmitApprove();
+            }
+            else
+            {
+                isLoading = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Terjadi kesalahan sistem: " + ex.Message;
+            isLoading = false;
+        }
+    }
+
+    private string GetBorderModifier()
+    {
+        return Action?.ToLower() switch
+        {
+            "approve" => "quick-action-card--approve",
+            "reject" => "quick-action-card--reject",
+            "revise" => "quick-action-card--revise",
+            _ => ""
+        };
+    }
+
+    private async Task SubmitApprove()
+    {
+        isSubmitting = true;
+        errorMessage = null;
+
+        var result = await ApprovalService.ApproveAsync(Id, null, currentUserId, userRole);
+        
+        if (result == null)
+        {
+            isSuccess = true;
+            successMessage = "Transaksi berhasil disetujui.";
+        }
+        else
+        {
+            errorMessage = result;
+        }
+
+        isSubmitting = false;
+        isLoading = false;
+        StateHasChanged();
+    }
+
+    private async Task SubmitReject()
+    {
+        if (string.IsNullOrWhiteSpace(notes))
+        {
+            await JSRuntime.InvokeVoidAsync("alert", "Alasan penolakan wajib diisi!");
+            return;
+        }
+
+        isSubmitting = true;
+        errorMessage = null;
+
+        var result = await ApprovalService.RejectAsync(Id, notes, currentUserId, userRole);
+        
+        if (result == null)
+        {
+            isSuccess = true;
+            successMessage = "Transaksi berhasil ditolak.";
+        }
+        else
+        {
+            errorMessage = result;
+        }
+
+        isSubmitting = false;
+        StateHasChanged();
+    }
+
+    private async Task SubmitRevise()
+    {
+        if (string.IsNullOrWhiteSpace(notes))
+        {
+            await JSRuntime.InvokeVoidAsync("alert", "Catatan revisi wajib diisi!");
+            return;
+        }
+
+        isSubmitting = true;
+        errorMessage = null;
+
+        var result = await ApprovalService.RequestRevisionAsync(Id, notes, currentUserId, userRole);
+        
+        if (result == null)
+        {
+            isSuccess = true;
+            successMessage = "Permintaan revisi berhasil dikirim.";
+        }
+        else
+        {
+            errorMessage = result;
+        }
+
+        isSubmitting = false;
+        StateHasChanged();
+    }
+
+    private void GoToDashboard()
+    {
+        Navigation.NavigateTo("/");
+    }
+}

@@ -1,0 +1,20 @@
+/* ==========================================================================
+   MAINLAYOUT - SCOPED COMPONENT STYLES
+   United Tractors WMS Design System
+   ========================================================================== */
+
+.ut-shell-root {
+  min-height: 100vh;
+  background: linear-gradient(rgba(245, 244, 240, 0.82), rgba(245, 244, 240, 0.82)), url('/images/bg/ut.png') center center / 140% no-repeat fixed;
+}
+
+.main-wrapper {
+  padding-bottom: calc(60px + env(safe-area-inset-bottom));
+  transition: all 0.3s ease;
+}
+
+@media (min-width: 768px) {
+  .main-wrapper {
+    padding-bottom: 0;
+  }
+}

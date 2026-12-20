@@ -1,0 +1,546 @@
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Components.Authorization
+@using System.Security.Claims
+@using UT_WMSDotnet.Models
+@using WMS_UnitedTracors_Blazor.Services
+@inject CartService CartService
+@inject TransactionService TransactionService
+@inject UserService UserService
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider AuthStateProvider
+@implements IDisposable
+
+<LoadingOverlay IsVisible="IsSubmitting" Message="Memproses Transaksi Permintaan..." SubMessage="Mohon tunggu sebentar..." />
+
+@* Toast *@
+@if (!string.IsNullOrEmpty(CartToast))
+{
+    <div class="fixed bottom-24 right-6 z-[250] bg-[#1a7a30] text-white text-sm font-semibold px-4 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 max-w-xs">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+        <span class="truncate">@CartToast</span>
+    </div>
+}
+
+
+
+
+
+@* Cart Modal (2-toko style) *@
+@if (ShowCartModal)
+{
+    <div class="fixed inset-0 z-[220] flex" role="dialog" aria-modal="true">
+        <div class="fixed inset-0 backdrop-blur-sm bg-[#1a1a1a]/65" @onclick="CloseCartModal"></div>
+        <div class="fixed inset-0 z-10 overflow-y-auto" @onclick="CloseCartModal">
+            <div class="flex min-h-full items-center justify-center p-4 sm:p-0">
+                <div class="relative transform overflow-hidden rounded-xl bg-white text-left shadow-2xl transition-all sm:my-8 w-full sm:max-w-xl border border-[#e5e3dc]" @onclick:stopPropagation="true">
+
+                    <div class="bg-white px-6 pt-6 pb-4">
+                        <div class="flex items-center justify-between mb-5">
+                            <h3 class="font-syne text-[1.05rem] font-bold text-[#1a1a1a]">Daftar Pengajuan</h3>
+                            <button type="button" @onclick="CloseCartModal" class="text-[#a09e99] hover:text-gray-700 transition p-1">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                            </button>
+                        </div>
+
+                        @if (!string.IsNullOrEmpty(ErrorMessage))
+                        {
+                            <div class="mb-4 flex items-center gap-2 bg-[#fef0f0] border border-[#f8c0c0] text-[#d94040] px-4 py-3 rounded-lg text-sm font-semibold">
+                                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                                @ErrorMessage
+                            </div>
+                        }
+
+                        @if (!CartService.Items.Any())
+                        {
+                            <div class="text-center py-8">
+                                <svg class="w-12 h-12 mx-auto text-[#d1cec7] mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+                                <p class="text-sm text-[#8a8880] font-medium">Daftar pengajuan masih kosong.</p>
+                                <p class="text-xs text-[#a09e99] mt-1">Tambahkan barang dari Daftar Barang Pinjam atau Ambil.</p>
+                            </div>
+                        }
+                        else
+                        {
+                            @* ── BORROW SECTION ── *@
+                            @if (BorrowItems.Any())
+                            {
+                                <div class="mb-4 border border-blue-100 rounded-xl overflow-hidden">
+                                    <div class="bg-blue-50 px-4 py-2 flex items-center gap-2 border-b border-blue-100">
+                                        <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
+                                        <span class="text-xs font-bold text-blue-700 uppercase tracking-wider">Pinjam</span>
+                                        <span class="ml-auto text-[10px] text-blue-500 font-medium">@BorrowItems.Count() barang</span>
+                                    </div>
+                                    <div class="p-3 bg-white space-y-2">
+                                        @foreach (var item in BorrowItems)
+                                        {
+                                            <div class="flex items-center justify-between gap-2">
+                                                <div class="min-w-0 flex-1">
+                                                    <p class="text-xs font-bold text-[#1a1a1a] truncate">@item.Name</p>
+                                                    <div class="flex items-center gap-1 text-[9px] text-[#8a8880] flex-wrap mt-0.5">
+                                                        <span>@item.Sku</span>
+                                                        @if (!string.IsNullOrEmpty(item.VariantColor) || !string.IsNullOrEmpty(item.VariantSize))
+                                                        {
+                                                            <span class="w-[3px] h-[3px] rounded-full bg-[#d1cec7] mx-0.5"></span>
+                                                            @if (!string.IsNullOrEmpty(item.VariantColor))
+                                                            {
+                                                                <span class="bg-[#f5f4f0] px-1 py-0.5 rounded text-[8px] border border-[#e5e3dc] leading-none">Warna: @item.VariantColor</span>
+                                                            }
+                                                            @if (!string.IsNullOrEmpty(item.VariantSize))
+                                                            {
+                                                                <span class="bg-[#f5f4f0] px-1 py-0.5 rounded text-[8px] border border-[#e5e3dc] leading-none">Ukuran: @item.VariantSize</span>
+                                                            }
+                                                        }
+                                                    </div>
+                                                </div>
+                                                <div class="flex items-center border border-[#e5e3dc] rounded-lg overflow-hidden bg-white h-7 shrink-0">
+                                                    <button type="button" @onclick="() => { if(item.Quantity > 1) { item.Quantity--; CartService.NotifyChange(); } }" class="w-6 h-full flex items-center justify-center text-xs text-[#5a5855] hover:bg-[#f5f4f0] transition font-bold">-</button>
+                                                    <span class="w-8 text-center text-xs font-bold">@item.Quantity</span>
+                                                    <button type="button" @onclick="() => { if(item.Quantity < item.MaxStock) { item.Quantity++; CartService.NotifyChange(); } }" class="w-6 h-full flex items-center justify-center text-xs text-[#5a5855] hover:bg-[#f5f4f0] transition font-bold">+</button>
+                                                </div>
+                                                <button type="button" @onclick="() => CartService.RemoveItem(item)" class="p-1 text-[#d94040] hover:bg-[#fef0f0] rounded transition shrink-0">
+                                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                                                </button>
+                                            </div>
+                                        }
+                                        <div class="grid grid-cols-2 gap-2 pt-2 border-t border-[#f0ede5] mt-2">
+                                            <div>
+                                                <label class="block text-[0.6rem] font-bold tracking-wider uppercase text-[#8a8880] mb-1">Tgl Pinjam <span class="text-red-500">*</span></label>
+                                                <input type="date" @bind="CartService.BorrowStartDate" min="@TodayDateString"
+                                                       class=@($"w-full px-2 py-1.5 text-[10px] bg-[#f5f4f0] border {(string.IsNullOrEmpty(BorrowStartDateError) ? "border-[#e5e3dc] focus:border-[#e8a000]" : "border-[#d94040] focus:border-[#d94040]")} rounded-lg outline-none")>
+                                                @if (!string.IsNullOrEmpty(BorrowStartDateError))
+                                                {
+                                                    <div class="mt-1 flex items-start gap-1 bg-[#fef0f0] border border-[#f8c0c0] text-[#d94040] px-2 py-1 rounded-md text-[9px] font-semibold leading-tight">
+                                                        <svg class="w-3 h-3 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                                                        <span>@BorrowStartDateError</span>
+                                                    </div>
+                                                }
+                                            </div>
+                                            <div>
+                                                <label class="block text-[0.6rem] font-bold tracking-wider uppercase text-[#8a8880] mb-1">Tgl Kembali <span class="text-red-500">*</span></label>
+                                                <input type="date" @bind="CartService.BorrowEndDate"
+                                                       class=@($"w-full px-2 py-1.5 text-[10px] bg-[#f5f4f0] border {(string.IsNullOrEmpty(BorrowEndDateError) ? "border-[#e5e3dc] focus:border-[#e8a000]" : "border-[#d94040] focus:border-[#d94040]")} rounded-lg outline-none")>
+                                                @if (!string.IsNullOrEmpty(BorrowEndDateError))
+                                                {
+                                                    <div class="mt-1 flex items-start gap-1 bg-[#fef0f0] border border-[#f8c0c0] text-[#d94040] px-2 py-1 rounded-md text-[9px] font-semibold leading-tight">
+                                                        <svg class="w-3 h-3 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                                                        <span>@BorrowEndDateError</span>
+                                                    </div>
+                                                }
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+
+                            @* ── GIVEAWAY SECTION ── *@
+                            @if (GiveawayItems.Any())
+                            {
+                                <div class="mb-4 border border-purple-100 rounded-xl overflow-hidden">
+                                    <div class="bg-purple-50 px-4 py-2 flex items-center gap-2 border-b border-purple-100">
+                                        <svg class="w-4 h-4 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+                                        <span class="text-xs font-bold text-purple-700 uppercase tracking-wider">Ambil</span>
+                                        <span class="ml-auto text-[10px] text-purple-500 font-medium">@GiveawayItems.Count() barang</span>
+                                    </div>
+                                    <div class="p-3 bg-white space-y-2">
+                                        @foreach (var item in GiveawayItems)
+                                        {
+                                            <div class="flex items-center justify-between gap-2">
+                                                <div class="min-w-0 flex-1">
+                                                    <p class="text-xs font-bold text-[#1a1a1a] truncate">@item.Name</p>
+                                                    <div class="flex items-center gap-1 text-[9px] text-[#8a8880] flex-wrap mt-0.5">
+                                                        <span>@item.Sku</span>
+                                                        @if (!string.IsNullOrEmpty(item.VariantColor) || !string.IsNullOrEmpty(item.VariantSize))
+                                                        {
+                                                            <span class="w-[3px] h-[3px] rounded-full bg-[#d1cec7] mx-0.5"></span>
+                                                            @if (!string.IsNullOrEmpty(item.VariantColor))
+                                                            {
+                                                                <span class="bg-[#f5f4f0] px-1 py-0.5 rounded text-[8px] border border-[#e5e3dc] leading-none">Warna: @item.VariantColor</span>
+                                                            }
+                                                            @if (!string.IsNullOrEmpty(item.VariantSize))
+                                                            {
+                                                                <span class="bg-[#f5f4f0] px-1 py-0.5 rounded text-[8px] border border-[#e5e3dc] leading-none">Ukuran: @item.VariantSize</span>
+                                                            }
+                                                        }
+                                                    </div>
+                                                </div>
+                                                <div class="flex items-center border border-[#e5e3dc] rounded-lg overflow-hidden bg-white h-7 shrink-0">
+                                                    <button type="button" @onclick="() => { if(item.Quantity > 1) { item.Quantity--; CartService.NotifyChange(); } }" class="w-6 h-full flex items-center justify-center text-xs text-[#5a5855] hover:bg-[#f5f4f0] transition font-bold">-</button>
+                                                    <span class="w-8 text-center text-xs font-bold">@item.Quantity</span>
+                                                    <button type="button" @onclick="() => { if(item.Quantity < item.MaxStock) { item.Quantity++; CartService.NotifyChange(); } }" class="w-6 h-full flex items-center justify-center text-xs text-[#5a5855] hover:bg-[#f5f4f0] transition font-bold">+</button>
+                                                </div>
+                                                <button type="button" @onclick="() => CartService.RemoveItem(item)" class="p-1 text-[#d94040] hover:bg-[#fef0f0] rounded transition shrink-0">
+                                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                                                </button>
+                                            </div>
+                                        }
+                                        <div class="pt-2 border-t border-[#f0ede5] mt-2">
+                                            <label class="block text-[0.6rem] font-bold tracking-wider uppercase text-[#8a8880] mb-1">Tanggal Pengambilan <span class="text-red-500">*</span></label>
+                                            <input type="date" @bind="CartService.GiveawayPickupDate" min="@TodayDateString"
+                                                   class=@($"w-full px-2 py-1.5 text-[10px] bg-[#f5f4f0] border {(string.IsNullOrEmpty(GiveawayPickupDateError) ? "border-[#e5e3dc] focus:border-[#e8a000]" : "border-[#d94040] focus:border-[#d94040]")} rounded-lg outline-none")>
+                                            @if (!string.IsNullOrEmpty(GiveawayPickupDateError))
+                                            {
+                                                <div class="mt-1 flex items-start gap-1 bg-[#fef0f0] border border-[#f8c0c0] text-[#d94040] px-2 py-1 rounded-md text-[9px] font-semibold leading-tight">
+                                                    <svg class="w-3 h-3 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                                                    <span>@GiveawayPickupDateError</span>
+                                                </div>
+                                            }
+                                        </div>
+                                        <div class="flex items-center justify-between pt-2 border-t border-[#f0ede5]">
+                                            <span class="text-[0.6rem] font-bold tracking-wider uppercase text-[#8a8880]">Total Kredit</span>
+                                            <span class="text-sm font-bold text-[#e8a000]">@GiveawayItems.Sum(i => i.Quantity * i.BaseCredit) <span class="text-[10px] font-normal text-[#8a8880]">poin</span></span>
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+
+                            @* ── SHARED EVENT INFO ── *@
+                            <div class="space-y-3">
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block text-[0.62rem] font-bold tracking-wider uppercase text-[#8a8880] mb-1.5">Nama Pemohon</label>
+                                        <input type="text" readonly value="@ApplicantName" class="w-full px-3 py-2 text-xs bg-[#ecebe8] border border-[#e5e3dc] rounded-lg outline-none text-[#5a5855] cursor-not-allowed">
+                                    </div>
+                                    <div>
+                                        <label class="block text-[0.62rem] font-bold tracking-wider uppercase text-[#8a8880] mb-1.5">NRP</label>
+                                        <input type="text" readonly value="@ApplicantNrp" class="w-full px-3 py-2 text-xs bg-[#ecebe8] border border-[#e5e3dc] rounded-lg outline-none text-[#5a5855] cursor-not-allowed">
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label class="block text-[0.62rem] font-bold tracking-wider uppercase text-[#8a8880] mb-1.5">Nama Kegiatan / Program <span class="text-red-500">*</span></label>
+                                    <input type="text" @bind="CartService.EventName" placeholder="Nama kegiatan atau program" 
+                                           class=@($"w-full px-3 py-2 text-xs bg-[#f5f4f0] border {(string.IsNullOrEmpty(EventNameError) ? "border-[#e5e3dc] focus:border-[#e8a000]" : "border-[#d94040] focus:border-[#d94040]")} rounded-lg outline-none text-[#1a1a1a]")>
+                                    @if (!string.IsNullOrEmpty(EventNameError))
+                                    {
+                                        <div class="mt-1 flex items-start gap-1.5 bg-[#fef0f0] border border-[#f8c0c0] text-[#d94040] px-2.5 py-1.5 rounded-md text-[10px] font-semibold leading-tight">
+                                            <svg class="w-3.5 h-3.5 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                                            <span>@EventNameError</span>
+                                        </div>
+                                    }
+                                </div>
+
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block text-[0.62rem] font-bold tracking-wider uppercase text-[#8a8880] mb-1.5">Tanggal Mulai Kegiatan <span class="text-red-500">*</span></label>
+                                        <input type="date" @bind="CartService.EventStartDate" min="@TodayDateString" 
+                                               class=@($"w-full px-3 py-2 text-xs bg-[#f5f4f0] border {(string.IsNullOrEmpty(EventStartDateError) ? "border-[#e5e3dc] focus:border-[#e8a000]" : "border-[#d94040] focus:border-[#d94040]")} rounded-lg outline-none text-[#1a1a1a]")>
+                                        @if (!string.IsNullOrEmpty(EventStartDateError))
+                                        {
+                                            <div class="mt-1 flex items-start gap-1.5 bg-[#fef0f0] border border-[#f8c0c0] text-[#d94040] px-2.5 py-1.5 rounded-md text-[10px] font-semibold leading-tight">
+                                                <svg class="w-3.5 h-3.5 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                                                <span>@EventStartDateError</span>
+                                            </div>
+                                        }
+                                    </div>
+                                    <div>
+                                        <label class="block text-[0.62rem] font-bold tracking-wider uppercase text-[#8a8880] mb-1.5">Tanggal Selesai Kegiatan</label>
+                                        <input type="date" @bind="CartService.EventEndDate" 
+                                               class=@($"w-full px-3 py-2 text-xs bg-[#f5f4f0] border {(string.IsNullOrEmpty(EventEndDateError) ? "border-[#e5e3dc] focus:border-[#e8a000]" : "border-[#d94040] focus:border-[#d94040]")} rounded-lg outline-none text-[#1a1a1a]")>
+                                        @if (!string.IsNullOrEmpty(EventEndDateError))
+                                        {
+                                            <div class="mt-1 flex items-start gap-1.5 bg-[#fef0f0] border border-[#f8c0c0] text-[#d94040] px-2.5 py-1.5 rounded-md text-[10px] font-semibold leading-tight">
+                                                <svg class="w-3.5 h-3.5 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                                                <span>@EventEndDateError</span>
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label class="block text-[0.62rem] font-bold tracking-wider uppercase text-[#8a8880] mb-1.5">Catatan Tambahan</label>
+                                    <textarea @bind="CartService.Notes" rows="2" placeholder="Opsional..." class="w-full px-3 py-2 text-xs bg-[#f5f4f0] border border-[#e5e3dc] focus:border-[#e8a000] rounded-lg outline-none text-[#1a1a1a] resize-none"></textarea>
+                                </div>
+                                <p class="text-[10px] text-gray-500">* Wajib diisi</p>
+                            </div>
+                        }
+                    </div>
+
+                    <div class="px-6 py-4 flex flex-row-reverse gap-3 bg-[#faf9f5] border-t border-[#f0ede5]">
+                        @if (CartService.Items.Any())
+                        {
+                            <button type="button" @onclick="SubmitRequest" disabled="@IsSubmitting"
+                                    class="px-5 py-2.5 bg-[#e8a000] hover:bg-[#d49300] active:scale-[0.98] text-[#1a1a1a] text-xs font-bold tracking-wider rounded-lg transition cursor-pointer disabled:opacity-60">
+                                @(IsSubmitting ? "Memproses..." : "Ajukan Permohonan")
+                            </button>
+                        }
+                        <button type="button" @onclick="CloseCartModal" class="px-5 py-2.5 bg-white border border-[#e5e3dc] hover:bg-[#f0ede5] text-[#3a3835] text-xs font-bold rounded-lg transition cursor-pointer">
+                            Tutup
+                        </button>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public EventCallback<string> OnToast { get; set; }
+
+    private bool ShowCartModal = false;
+    private bool IsSubmitting = false;
+    private string? ErrorMessage;
+    private string? EventNameError;
+    private string? EventStartDateError;
+    private string? EventEndDateError;
+    private string? BorrowStartDateError;
+    private string? BorrowEndDateError;
+    private string? GiveawayPickupDateError;
+    private string? CartToast;
+
+    private string? ApplicantName;
+    private string? ApplicantNrp;
+    private int? UserDivisionId;
+    private int CurrentUserId;
+
+    private string TodayDateString => DateTime.Today.ToString("yyyy-MM-dd");
+    private IEnumerable<CartItem> BorrowItems => CartService.Items.Where(i => i.RequestType == "BORROW");
+    private IEnumerable<CartItem> GiveawayItems => CartService.Items.Where(i => i.RequestType == "GIVEAWAY");
+
+    protected override async Task OnInitializedAsync()
+    {
+        CartService.OnChange += StateHasChanged;
+        CartService.OnShowCart += OpenCartModal;
+        CartService.OnShowToast += ShowToast;
+
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+
+        if (user.Identity?.IsAuthenticated == true)
+        {
+            var idClaim = user.FindFirst(ClaimTypes.NameIdentifier);
+            if (idClaim != null && int.TryParse(idClaim.Value, out int id))
+                CurrentUserId = id;
+
+            ApplicantName = user.Identity.Name;
+
+            if (CurrentUserId > 0)
+            {
+                var profile = await UserService.GetUserByIdAsync(CurrentUserId);
+                if (profile != null)
+                {
+                    if (!string.IsNullOrWhiteSpace(profile.name))
+                    {
+                        ApplicantName = profile.name;
+                    }
+                    ApplicantNrp = profile.nrp;
+                    UserDivisionId = profile.division_id;
+                }
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        CartService.OnChange -= StateHasChanged;
+        CartService.OnShowCart -= OpenCartModal;
+        CartService.OnShowToast -= ShowToast;
+    }
+
+    private void CloseCartModal()
+    {
+        ShowCartModal = false;
+        ClearErrors();
+    }
+
+    private void ClearErrors()
+    {
+        ErrorMessage = null;
+        EventNameError = null;
+        EventStartDateError = null;
+        EventEndDateError = null;
+        BorrowStartDateError = null;
+        BorrowEndDateError = null;
+        GiveawayPickupDateError = null;
+    }
+
+    private void OpenCartModal()
+    {
+        ShowCartModal = true;
+        InvokeAsync(StateHasChanged);
+    }
+
+    public void ShowToast(string message)
+    {
+        CartToast = message;
+        _ = ClearToastAfterDelay();
+    }
+
+    private async Task ClearToastAfterDelay()
+    {
+        await Task.Delay(2500);
+        CartToast = null;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task SubmitRequest()
+    {
+        try
+        {
+            ClearErrors();
+            bool hasError = false;
+
+            if (!CartService.Items.Any())
+            {
+                ErrorMessage = "Daftar pengajuan masih kosong.";
+                hasError = true;
+            }
+            if (string.IsNullOrWhiteSpace(ApplicantName))
+            {
+                ErrorMessage = "Tidak dapat mengidentifikasi pemohon.";
+                hasError = true;
+            }
+            if (string.IsNullOrWhiteSpace(CartService.EventName))
+            {
+                EventNameError = "Nama Kegiatan/Program wajib diisi.";
+                hasError = true;
+            }
+            if (!CartService.EventStartDate.HasValue)
+            {
+                EventStartDateError = "Tanggal Mulai Kegiatan wajib diisi.";
+                hasError = true;
+            }
+            else if (CartService.EventStartDate.Value.Date < DateTime.Today)
+            {
+                EventStartDateError = "Tanggal Kegiatan tidak boleh sebelum hari ini.";
+                hasError = true;
+            }
+
+            if (CartService.EventStartDate.HasValue && CartService.EventEndDate.HasValue)
+            {
+                if (CartService.EventEndDate.Value.Date < CartService.EventStartDate.Value.Date)
+                {
+                    EventEndDateError = "Tanggal selesai kegiatan tidak boleh sebelum tanggal mulai kegiatan.";
+                    hasError = true;
+                }
+            }
+
+            if (CartService.Items.Any(i => i.RequestType == "BORROW"))
+            {
+                bool borrowDatesMissing = false;
+                if (!CartService.BorrowStartDate.HasValue)
+                {
+                    BorrowStartDateError = "Tanggal pinjam wajib diisi.";
+                    hasError = true;
+                    borrowDatesMissing = true;
+                }
+                if (!CartService.BorrowEndDate.HasValue)
+                {
+                    BorrowEndDateError = "Tanggal kembali wajib diisi.";
+                    hasError = true;
+                    borrowDatesMissing = true;
+                }
+
+                if (!borrowDatesMissing)
+                {
+                    if (CartService.BorrowStartDate!.Value.Date < DateTime.Today)
+                    {
+                        BorrowStartDateError = "Tanggal pinjam tidak boleh sebelum hari ini.";
+                        hasError = true;
+                    }
+                    if (CartService.BorrowEndDate!.Value.Date <= CartService.BorrowStartDate!.Value.Date)
+                    {
+                        BorrowEndDateError = "Tanggal kembali harus setelah tanggal pinjam.";
+                        hasError = true;
+                    }
+                    else
+                    {
+                        var borrowDays = (CartService.BorrowEndDate.Value.Date - CartService.BorrowStartDate.Value.Date).Days;
+                        if (borrowDays > 10)
+                        {
+                            BorrowEndDateError = "Durasi peminjaman maksimal adalah 10 hari.";
+                            hasError = true;
+                        }
+                    }
+
+                    if (CartService.EventStartDate.HasValue && string.IsNullOrEmpty(BorrowStartDateError) && string.IsNullOrEmpty(BorrowEndDateError))
+                    {
+                        if (CartService.EventStartDate.Value.Date < CartService.BorrowStartDate.Value.Date || 
+                            CartService.EventStartDate.Value.Date > CartService.BorrowEndDate.Value.Date)
+                        {
+                            EventStartDateError = "Tanggal kegiatan harus berada di dalam rentang tanggal peminjaman.";
+                            hasError = true;
+                        }
+
+                        if (CartService.EventEndDate.HasValue)
+                        {
+                            if (CartService.EventEndDate.Value.Date < CartService.BorrowStartDate.Value.Date || 
+                                CartService.EventEndDate.Value.Date > CartService.BorrowEndDate.Value.Date)
+                            {
+                                EventEndDateError = "Tanggal kegiatan harus berada di dalam rentang tanggal peminjaman.";
+                                hasError = true;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (CartService.Items.Any(i => i.RequestType == "GIVEAWAY"))
+            {
+                if (!CartService.GiveawayPickupDate.HasValue)
+                {
+                    GiveawayPickupDateError = "Tanggal pengambilan wajib diisi.";
+                    hasError = true;
+                }
+                else if (CartService.GiveawayPickupDate.Value.Date < DateTime.Today)
+                {
+                    GiveawayPickupDateError = "Tanggal pengambilan tidak boleh sebelum hari ini.";
+                    hasError = true;
+                }
+            }
+
+            if (hasError)
+            {
+                return;
+            }
+
+            IsSubmitting = true;
+            StateHasChanged();
+
+            var req = new UT_WMSDotnet.ViewModels.TransactionRequestViewModel
+            {
+                type = "OUT",
+                applicant_name = ApplicantName,
+                applicant_nrp = ApplicantNrp,
+                division_id = UserDivisionId,
+                event_name = CartService.EventName,
+                event_date = CartService.EventStartDate,
+                event_end_date = CartService.EventEndDate,
+                borrow_start_date = CartService.BorrowStartDate,
+                borrow_end_date = CartService.BorrowEndDate,
+                giveaway_pickup_date = CartService.GiveawayPickupDate,
+                notes = CartService.Notes,
+                documentation_link = CartService.DocumentationLink,
+                items = CartService.Items.Select(i => new UT_WMSDotnet.ViewModels.TransactionItemViewModel
+                {
+                    sku = i.Sku,
+                    quantity = i.Quantity,
+                    request_type = i.RequestType,
+                    product_variant_id = i.ProductVariantId
+                }).ToList()
+            };
+
+            var error = await TransactionService.StoreTransactionAsync(req, CurrentUserId);
+            if (error == null)
+            {
+                CartService.ClearCart();
+                ShowCartModal = false;
+                ErrorMessage = null;
+                await Task.Delay(300);
+                Navigation.NavigateTo("/Tracking");
+            }
+            else
+            {
+                ErrorMessage = error;
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Terjadi kesalahan: {ex.Message}";
+        }
+        finally
+        {
+            IsSubmitting = false;
+        }
+    }
+}
+

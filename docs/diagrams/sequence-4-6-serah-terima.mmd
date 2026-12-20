@@ -1,0 +1,43 @@
+sequenceDiagram
+    autonumber
+    actor SI as Staff Inventaris
+    actor P as Pemohon
+    participant UI as Tracking / ApprovalDashboard (Blazor)
+    participant TS as TransactionService
+    participant DB as Database MySQL
+    participant PDF as PdfReceiptService
+
+    Note over TS,DB: Stok sudah dipotong dan dicatat pada stock_logs saat checkout (Gambar 4.4)
+
+    SI->>UI: Unggah foto serah terima, nama penerima, dan waktu
+    UI->>TS: ConfirmHandoverAsync(ids, foto, catatan, penerima, waktu)
+    TS->>TS: Validasi berkas (minimal 1, maksimal 5 file)
+    TS->>DB: Simpan handover_photo, handover_recipient_name, handover_timestamp
+    TS-->>UI: Draf BAST tersimpan
+
+    SI->>UI: Kirim serah terima
+    UI->>TS: SubmitHandoverAsync(ids)
+    TS->>DB: Ubah status Borrow menjadi APPROVED (Giveaway menjadi WAITING_DOCUMENTATION)
+    TS-->>UI: Serah terima terkirim
+    UI-->>P: Tampilkan BAST untuk diperiksa
+
+    P->>UI: Periksa BAST (foto, penerima, waktu)
+    alt Barang diterima (maksimal 24 jam)
+        UI->>TS: ConfirmHandoverReceiptByUserAsync(group_id, setuju)
+        TS->>DB: Status tetap APPROVED, masa peminjaman aktif
+        TS-->>UI: Konfirmasi berhasil
+    else Barang tidak sesuai / disanggah
+        UI->>TS: ConfirmHandoverReceiptByUserAsync(group_id, tolak, alasan)
+        TS->>DB: Ubah status menjadi WAITING_HANDOVER dan simpan alasan
+        TS-->>UI: Sanggahan tersimpan
+        UI-->>SI: Serah terima perlu diulang
+    end
+
+    P->>UI: Unduh PDF BAST
+    UI->>TS: GetTransactionsByGroupIdAsync(group_id)
+    TS->>DB: Ambil transaksi berdasarkan group_id
+    DB-->>TS: Data transaksi dan data serah terima
+    TS-->>UI: Daftar transaksi
+    UI->>PDF: GenerateReceiptHandover(transaksi)
+    PDF-->>UI: File PDF BAST
+    UI-->>P: Tampilkan PDF BAST

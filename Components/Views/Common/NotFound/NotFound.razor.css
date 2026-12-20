@@ -1,0 +1,30 @@
+.not-found-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 80px 20px;
+}
+
+.not-found-code {
+  font-size: 5rem;
+  font-weight: 800;
+  color: var(--ut-gold);
+  line-height: 1;
+  margin-bottom: 12px;
+}
+
+.not-found-title {
+  font-size: var(--font-size-2xl);
+  font-weight: 700;
+  color: var(--ut-dark);
+  margin-bottom: 8px;
+}
+
+.not-found-desc {
+  font-size: var(--font-size-sm);
+  color: var(--zinc-600);
+  max-width: 420px;
+  margin-bottom: 24px;
+}

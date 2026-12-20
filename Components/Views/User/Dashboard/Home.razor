@@ -1,0 +1,1262 @@
+@page "/"
+@using Microsoft.AspNetCore.Components.Authorization
+@using System.Security.Claims
+@using UT_WMSDotnet.Models
+@using WMS_UnitedTracors_Blazor.Services
+@implements IDisposable
+@inject DashboardService DashboardService
+@inject CartService CartService
+@inject TransactionService TransactionService
+@inject UserService UserService
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider AuthStateProvider
+@inject IJSRuntime JSRuntime
+@inject DashboardStateService DashboardState
+@rendermode InteractiveServer
+
+<PageTitle>Sistem Inventaris - Beranda</PageTitle>
+
+@if (!string.IsNullOrEmpty(ErrorMessage))
+{
+    <div class="mb-6 flex items-center gap-3 bg-[#fef0f0] border border-[#f8c0c0] text-[#d94040] px-4 py-3 rounded-lg text-sm font-semibold mx-4 md:mx-10 mt-6">
+        <svg class="w-4 h-4 shrink-0 text-[#d94040]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+        @ErrorMessage
+    </div>
+}
+
+<div class="home-container">
+    
+    @* =========================================== *@
+    @* Mobile Version for Staff (m-banking style)  *@
+    @* =========================================== *@
+    @if (IsStaffOrUser)
+    {
+        <div class="home-hero">
+
+            @* ── Hero Section: Greeting + Sisa Kredit ── *@
+            <div>
+                @* Greeting *@
+                <div class="home-greeting-row">
+                    <div>
+                        <p class="home-greeting-sub">Selamat datang kembali 👋</p>
+                        <h2 class="home-greeting-title">@ApplicantName</h2>
+                    </div>
+                    <a href="/Profile" class="home-profile-avatar-btn">
+                        <svg style="width: 20px; height: 20px;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
+                        </svg>
+                    </a>
+                </div>
+
+                @* Sisa Kredit *@
+                <div class="home-credit-card">
+                    <div class="home-credit-header">
+                        <p class="home-credit-label">Sisa Kredit Anda</p>
+                        <button @onclick="() => ShowPoin = !ShowPoin" class="home-credit-toggle">
+                            @if (ShowPoin)
+                            {
+                                <svg style="width: 14px; height: 14px;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/>
+                                </svg>
+                                <span>Sembunyikan</span>
+                            }
+                            else
+                            {
+                                <svg style="width: 14px; height: 14px;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+                                </svg>
+                                <span>Tampilkan</span>
+                            }
+                        </button>
+                    </div>
+                    <div class="home-credit-amount">
+                        @if (ShowPoin)
+                        {
+                            <span class="home-credit-number">@UserPoin</span>
+                            <span class="home-credit-unit">poin</span>
+                        }
+                        else
+                        {
+                            <span class="home-credit-number">••••</span>
+                            <span class="home-credit-unit">poin</span>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            @* ── 4 Action Icons (horizontal row) ── *@
+            <div class="home-action-row">
+                <div class="home-action-grid">
+
+                    @* Katalog Pinjam *@
+                    <a href="/Catalog/Borrow" class="home-action-item">
+                        <div class="home-action-icon" style="background-color: #fef3c7; color: #b45309;">
+                            <svg style="width: 20px; height: 20px;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/>
+                            </svg>
+                        </div>
+                        <span class="home-action-title">Daftar Barang<br/>Pinjam</span>
+                    </a>
+
+                    @* Redeem Credit *@
+                    <a href="/Catalog/Giveaway" class="home-action-item">
+                        <div class="home-action-icon" style="background-color: #f3e8ff; color: #7e22ce;">
+                            <svg style="width: 20px; height: 20px;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                            </svg>
+                        </div>
+                        <span class="home-action-title">Daftar Barang<br/>Ambil</span>
+                    </a>
+
+                    @* Riwayat *@
+                    <a href="/TransactionHistory" class="home-action-item">
+                        <div class="home-action-icon" style="background-color: #ecfdf5; color: #059669;">
+                            <svg style="width: 20px; height: 20px;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                            </svg>
+                        </div>
+                        <span class="home-action-title">Riwayat</span>
+                    </a>
+
+                    @* Tracking *@
+                    <a href="/Tracking" class="home-action-item">
+                        <div class="home-action-icon" style="background-color: #fffbeb; color: #d97706;">
+                            <svg style="width: 20px; height: 20px;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/>
+                            </svg>
+                        </div>
+                        <span class="home-action-title">Pelacakan</span>
+                    </a>
+
+                </div>
+            </div>
+
+        </div>
+    }
+
+    
+    @* Metric Cards *@
+    @if (userPrincipal.HasAnyPermission(WMS_UnitedTracors_Blazor.Helpers.Permissions.ApprovalStage1, WMS_UnitedTracors_Blazor.Helpers.Permissions.ApprovalStage2, WMS_UnitedTracors_Blazor.Helpers.Permissions.ApprovalManager))
+    {
+    <div class="home-metrics-grid">
+        <div class="home-metric-card home-metric-card--yellow">
+            <p class="home-metric-label">Total Items</p>
+            <p class="home-metric-value">@WidgetTotalItems</p>
+        </div>
+        <div class="home-metric-card home-metric-card--green">
+            <p class="home-metric-label">Total Stock</p>
+            <p class="home-metric-value">@TotalStock</p>
+        </div>
+        <div class="home-metric-card home-metric-card--yellow">
+            <p class="home-metric-label">Pending Approval</p>
+            <div class="home-metric-val-wrap">
+                <p class="home-metric-value">@PendingApprovals</p>
+                @if (PendingApprovals > 0) {
+                    <span class="home-metric-badge-warning">Needs review</span>
+                }
+            </div>
+        </div>
+        <div class="home-metric-card home-metric-card--danger" style="display: flex; align-items: center; justify-content: space-between;">
+            <div style="flex: 1; min-width: 0;">
+                <p class="home-metric-label">Overdue Return</p>
+                <p class="home-metric-value home-metric-value--danger">@OverdueReturnCount</p>
+            </div>
+            @if(OverdueReturnCount > 0) {
+                <span class="home-metric-badge-danger-excl">!</span>
+            }
+        </div>
+    </div>
+    }
+
+
+    @* To do list (Action Items) Widget *@
+        <div class="home-todo-card">
+            <div class="home-todo-header" @onclick="() => ActionItemsExpanded = !ActionItemsExpanded">
+                <div class="home-todo-title-row">
+                    <h3 class="home-todo-title">Daftar Tugas</h3>
+                    @if (ActionItems.Count > 0)
+                    {
+                        <span class="home-todo-dot-ping">
+                            <span class="home-todo-dot-ping-anim"></span>
+                            <span class="home-todo-dot-ping-inner"></span>
+                        </span>
+                        <span class="home-todo-badge">
+                            @ActionItems.Count PENDING
+                        </span>
+                    }
+                    else
+                    {
+                        <span class="home-todo-badge home-todo-badge--neutral">
+                            0 PENDING
+                        </span>
+                    }
+                </div>
+                <div class="home-todo-chevron">
+                    <svg style="width: 20px; height: 20px; transition: transform 0.2s; transform: @(!ActionItemsExpanded ? "rotate(180deg)" : "none");" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                </div>
+            </div>
+
+            @if (ActionItemsExpanded)
+            {
+                <div style="margin-top: 16px; padding-top: 16px; border-top: 1px solid #f0ede5;">
+                    @if (ActionItems.Count > 0)
+                    {
+                        <div style="display: flex; flex-direction: column; gap: 10px; max-height: 350px; overflow-y: auto; padding-right: 4px;">
+                            @foreach (var item in ActionItems)
+                            {
+                                <div class="home-todo-item">
+                                    <div style="display: flex; align-items: flex-start; gap: 12px; flex: 1; min-width: 0;">
+                                        @* Icon *@
+                                        <div style="padding: 10px; border-radius: var(--radius-md); flex-shrink: 0; margin-top: 2px;"
+                                             class="@(item.Type == "handover" ? "bg-[#fef3c7] text-[#d97706]" :
+                                                      item.Type == "revision" ? "bg-[#fef0f0] text-[#d94040]" :
+                                                      item.Type == "return" ? "bg-[#f0f9ff] text-[#0284c7]" :
+                                                      "bg-[#eef9f0] text-[#1a7a30]")">
+                                            @if (item.Type == "handover")
+                                            {
+                                                <svg style="width: 18px; height: 18px;" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5"/></svg>
+                                            }
+                                            else if (item.Type == "revision")
+                                            {
+                                                <svg style="width: 18px; height: 18px;" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                                            }
+                                            else if (item.Type == "return")
+                                            {
+                                                <svg style="width: 18px; height: 18px;" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3"/></svg>
+                                            }
+                                            else
+                                            {
+                                                <svg style="width: 18px; height: 18px;" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+                                            }
+                                        </div>
+
+                                        @* Details *@
+                                        <div style="min-width: 0; flex: 1;">
+                                            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                                <h4 style="font-size: var(--font-size-sm); font-weight: 800; color: var(--ut-dark); margin: 0;">@item.Title</h4>
+                                                <span class="ut-badge @item.BadgeClass">
+                                                    @item.Badge
+                                                </span>
+                                            </div>
+                                            <p style="font-size: var(--font-size-xs); color: #5a5855; font-weight: 600; margin: 4px 0 0 0;">
+                                                @item.Description
+                                            </p>
+                                            <div style="font-size: 0.65rem; color: var(--ut-muted); margin-top: 4px;">
+                                                Diajukan pada: @item.Date.ToString("dd MMMM yyyy, HH:mm") WIB
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    @* CTA Button *@
+                                    <div style="flex-shrink: 0;">
+                                        <a href="@item.BtnUrl" class="ut-btn ut-btn--primary ut-btn--sm">
+                                            <span>@item.BtnText</span>
+                                            <svg style="width: 12px; height: 12px;" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3"/></svg>
+                                        </a>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px;">
+                            <div style="padding: 12px; background: #eef9f0; border: 1px solid #b8e8c0; color: #1a7a30; border-radius: 50%; margin-bottom: 12px;">
+                                <svg style="width: 24px; height: 24px;" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/></svg>
+                            </div>
+                            <h4 style="font-size: var(--font-size-sm); font-weight: 800; color: var(--ut-dark); margin: 0;">Luar Biasa!</h4>
+                            <p style="font-size: var(--font-size-xs); color: var(--ut-muted); margin: 4px 0 0 0;">Semua tugas selesai. Tidak ada tindakan yang diperlukan saat ini.</p>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    
+
+
+
+    @if (userPrincipal.HasAnyPermission(WMS_UnitedTracors_Blazor.Helpers.Permissions.ApprovalStage1, WMS_UnitedTracors_Blazor.Helpers.Permissions.ApprovalStage2, WMS_UnitedTracors_Blazor.Helpers.Permissions.ApprovalManager))
+    {
+        <div class="home-charts-grid">
+            @* 1. Transaction Status Donut *@
+            <section class="home-chart-card widget-card">
+                <p class="home-chart-title">Status Transaksi</p>
+                <div class="home-chart-canvas-box">
+                    <canvas id="donutChartStatus"></canvas>
+                </div>
+                <div class="home-chart-legend">
+                    <div class="home-chart-legend-item"><span class="home-chart-legend-dot" style="background-color: var(--ut-success);"></span><span>Approved: <span id="valApproved">@DonutApproved</span></span></div>
+                    <div class="home-chart-legend-item"><span class="home-chart-legend-dot" style="background-color: var(--ut-danger);"></span><span>Rejected: <span id="valRejected">@DonutRejected</span></span></div>
+                    <div class="home-chart-legend-item"><span class="home-chart-legend-dot" style="background-color: var(--ut-gold);"></span><span>Pending: <span id="valPending">@DonutPending</span></span></div>
+                </div>
+            </section>
+
+            @* 2. Item Status Donut (Merch / Borrow Slide Toggle) *@
+            <section class="home-chart-card widget-card">
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+                    <p class="home-chart-title" style="margin-bottom: 0;">Status Barang</p>
+                    <div class="home-item-toggle" id="itemStatusToggle">
+                        <button type="button" onclick="switchItemStatus('merch')" id="btnMerch" class="home-item-tab home-item-tab--active" data-tab="merch">Merch</button>
+                        <button type="button" onclick="switchItemStatus('borrow')" id="btnBorrow" class="home-item-tab" data-tab="borrow">Borrow</button>
+                    </div>
+                </div>
+
+                @* Merch View *@
+                <div id="itemStatusMerch" style="display: flex; flex-direction: column; flex: 1;">
+                    <div class="home-chart-canvas-box">
+                        <canvas id="donutChartMerch"></canvas>
+                    </div>
+                    <div class="home-chart-legend">
+                        <div class="home-chart-legend-item"><span class="home-chart-legend-dot" style="background-color: var(--ut-success);"></span><span>Available: <span id="valMerchAvailable">@MerchAvailable</span></span></div>
+                        <div class="home-chart-legend-item"><span class="home-chart-legend-dot" style="background-color: var(--ut-gold);"></span><span>Low Stock: <span id="valMerchLowStock">@MerchLowStock</span></span></div>
+                        <div class="home-chart-legend-item"><span class="home-chart-legend-dot" style="background-color: var(--ut-danger);"></span><span>Out of Stock: <span id="valMerchOutOfStock">@MerchOutOfStock</span></span></div>
+                    </div>
+                </div>
+
+                @* Borrow View (hidden by default) *@
+                <div id="itemStatusBorrow" class="hidden" style="flex-direction: column; flex: 1;">
+                    <div class="home-chart-canvas-box">
+                        <canvas id="donutChartBorrow"></canvas>
+                    </div>
+                    <div class="home-chart-legend">
+                        <div class="home-chart-legend-item"><span class="home-chart-legend-dot" style="background-color: var(--ut-danger);"></span><span>Overdue: <span id="valBorrowOverdue">@BorrowOverdue</span></span></div>
+                        <div class="home-chart-legend-item"><span class="home-chart-legend-dot" style="background-color: var(--ut-success);"></span><span>Available: <span id="valBorrowAvailable">@BorrowAvailable</span></span></div>
+                        <div class="home-chart-legend-item"><span class="home-chart-legend-dot" style="background-color: var(--ut-info);"></span><span>Borrowed: <span id="valBorrowBorrowed">@BorrowBorrowed</span></span></div>
+                    </div>
+                </div>
+            </section>
+
+            @* 3. Low Stock Products List *@
+            <section class="home-chart-card widget-card">
+                <p class="home-chart-title">Stok Menipis</p>
+                @if(LowStockProducts != null && LowStockProducts.Any())
+                {
+                    <div style="position: relative; flex: 1; display: flex; flex-direction: column;">
+                        <div class="home-lowstock-list" onscroll="checkLowStockScroll(this)">
+                            @foreach(var lsp in LowStockProducts)
+                            {
+                            <div class="home-lowstock-item">
+                                <span class="home-lowstock-name" title="@lsp.name">@lsp.name</span>
+                                <div style="display: flex; align-items: baseline; gap: 4px; flex-shrink: 0;">
+                                    <span class="home-lowstock-qty @(lsp.current_stock <= 2 ? "home-lowstock-qty--danger" : "home-lowstock-qty--gold")">@lsp.current_stock</span>
+                                    <span class="home-lowstock-unit">@(lsp.Unit?.name ?? "unit")</span>
+                                </div>
+                            </div>
+                            }
+                        </div>
+                        <div class="home-lowstock-scroll-hint">
+                            <span>SCROLL FOR MORE</span>
+                            <svg style="width: 12px; height: 12px;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; flex: 1;">
+                        <svg style="width: 40px; height: 40px; color: #d1d0cb; margin-bottom: 8px;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        <p style="font-size: var(--font-size-xs); color: var(--ut-muted); font-weight: 600; margin: 0;">All items are well stocked</p>
+                    </div>
+                }
+            </section>
+        </div>
+    }
+
+    @* Catalog shortcut cards *@
+    @if (!IsStaffOrUser)
+    {
+        <div class="home-shortcuts-grid">
+            <a href="/Catalog/Borrow" class="home-shortcut-card">
+                <div class="home-shortcut-icon">
+                    <svg style="width: 24px; height: 24px;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
+                </div>
+                <div>
+                    <h4 class="home-shortcut-title">Daftar Barang Pinjam</h4>
+                    <p class="home-shortcut-desc">Lihat barang pinjaman dan tambahkan ke daftar pengajuan</p>
+                </div>
+                <svg style="width: 20px; height: 20px; color: #d1cec7; margin-left: auto;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+            </a>
+            <a href="/Catalog/Giveaway" class="home-shortcut-card">
+                <div class="home-shortcut-icon">
+                    <svg style="width: 24px; height: 24px;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+                </div>
+                <div>
+                    <h4 class="home-shortcut-title">Daftar Barang Ambil</h4>
+                    <p class="home-shortcut-desc">Lihat barang habis pakai dan tambahkan ke daftar pengajuan</p>
+                </div>
+                <svg style="width: 20px; height: 20px; color: #d1cec7; margin-left: auto;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+            </a>
+        </div>
+    }
+
+
+    @* Footer *@
+    <div class="home-footer">
+        <span>© 2026 Sistem Inventaris</span>
+        <span style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--ut-success);">
+            <span style="width: 8px; height: 8px; border-radius: 50%; background-color: var(--ut-success); display: inline-block;"></span>
+            System Operational
+        </span>
+    </div>
+
+</div>
+
+
+
+
+
+@* Riwayat Peminjam Modal *@
+@if (ShowBorrowHistoryModal && SelectedProduct != null)
+{
+    <div class="ut-modal-backdrop" role="dialog" aria-modal="true" @onclick="CloseBorrowHistoryModal">
+        <div class="ut-modal-container" @onclick:stopPropagation="true">
+            <div class="ut-modal-header">
+                <div>
+                    <h3 class="ut-modal-title">Riwayat Peminjam / Pemohon</h3>
+                    <p style="font-size: 0.72rem; color: var(--ut-muted); margin: 2px 0 0 0;">@SelectedProduct.name</p>
+                </div>
+                <button type="button" @onclick="CloseBorrowHistoryModal" class="ut-modal-close-btn" aria-label="Tutup">
+                    <svg style="width: 16px; height: 16px;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <div class="ut-modal-body" style="padding: 0;">
+                @if (IsProductHistoryLoading)
+                {
+                    <div style="display: flex; justify-content: center; align-items: center; padding: 64px 0;">
+                        <div style="width: 24px; height: 24px; border: 2px solid #e5e3dc; border-top-color: var(--ut-gold); border-radius: 50%; animation: spin 0.8s linear infinite;"></div>
+                    </div>
+                }
+                else if (ProductRequestHistory == null || !ProductRequestHistory.Any())
+                {
+                    <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 64px 24px; text-align: center;">
+                        <svg style="width: 40px; height: 40px; color: #d1cec7; margin-bottom: 12px;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+                        <p style="font-size: var(--font-size-sm); font-weight: 600; color: var(--ut-muted); margin: 0;">Belum ada riwayat</p>
+                        <p style="font-size: var(--font-size-xs); color: #a09e99; margin: 4px 0 0 0;">Barang ini belum pernah dipinjam atau di-request.</p>
+                    </div>
+                }
+                else
+                {
+                    <div class="ut-table-container" style="border: none; border-radius: 0; box-shadow: none;">
+                        <table class="ut-table">
+                            <thead>
+                                <tr>
+                                    <th>Peminjam / Requester</th>
+                                    <th>Divisi</th>
+                                    <th>Tipe</th>
+                                    <th>Qty</th>
+                                    <th>Status</th>
+                                    <th>Tanggal</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var tx in ProductRequestHistory)
+                                {
+                                    <tr>
+                                        <td>
+                                            <div style="font-weight: 600; color: var(--ut-dark);">@(tx.applicant_name ?? tx.Requester?.name ?? "-")</div>
+                                            @if (!string.IsNullOrEmpty(tx.event_name))
+                                            {
+                                                <div style="font-size: 0.65rem; color: var(--ut-muted); font-style: italic;">@tx.event_name</div>
+                                            }
+                                        </td>
+                                        <td>
+                                            <span style="color: #5a5855;">@(tx.Division?.name ?? "-")</span>
+                                        </td>
+                                        <td>
+                                            @if (tx.request_type == "BORROW")
+                                            {
+                                                <span class="ut-badge ut-badge--info">Pinjam</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="ut-badge ut-badge--warning">Minta/Ambil</span>
+                                            }
+                                        </td>
+                                        <td>
+                                            <strong style="color: var(--ut-dark);">@tx.quantity</strong>
+                                        </td>
+                                        <td>
+                                            @{
+                                                var (badgeText, badgeModifier) = tx.status switch {
+                                                    "APPROVED" or "COMPLETED" => ("Disetujui", "ut-badge--success"),
+                                                    "REJECTED" => ("Ditolak", "ut-badge--danger"),
+                                                    "REVISION" or "REVISION_BY_STAFF_INVENTORY" or "REVISION_BY_ADMIN" or "REVISION_BY_MANAGER" => ("Revisi", "ut-badge--warning"),
+                                                    "PENDING_STAFF_INVENTORY" or "PENDING_ADMIN" or "PENDING" => ("Menunggu", "ut-badge--warning"),
+                                                    "WAITING_HANDOVER" or "WAITING_ADMIN_HANDOVER" => ("Serah Terima", "ut-badge--info"),
+                                                    "WAITING_DOCUMENTATION" => ("Dok. User", "ut-badge--success"),
+                                                    _ => (tx.status, "ut-badge--neutral")
+                                                };
+                                            }
+                                            <span class="ut-badge @badgeModifier">@badgeText</span>
+                                        </td>
+                                        <td>
+                                            <span style="color: var(--ut-muted); font-size: var(--font-size-xs);">@tx.created_at.ToString("dd MMM yyyy")</span>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+
+            <div class="ut-modal-footer">
+                <span style="font-size: 0.65rem; color: var(--ut-muted); margin-right: auto;">
+                    @if (ProductRequestHistory != null)
+                    {
+                        @($"Total: {ProductRequestHistory.Count} transaksi")
+                    }
+                </span>
+                <button type="button" @onclick="CloseBorrowHistoryModal" class="ut-btn ut-btn--secondary ut-btn--sm">
+                    Tutup
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@* Add to Cart Modal (Olshop Style) Blazor Port *@
+@if (ShowProductModal && SelectedProduct != null)
+{
+    <div class="ut-modal-backdrop" role="dialog" aria-modal="true" @onclick="CloseProductModal">
+        <div class="ut-modal-container ut-modal-container--lg" @onclick:stopPropagation="true">
+            <div class="ut-modal-header">
+                <h3 class="ut-modal-title">Detail Barang</h3>
+                <button type="button" @onclick="CloseProductModal" class="ut-modal-close-btn" aria-label="Tutup">
+                    <svg style="width: 16px; height: 16px;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            
+            <div class="ut-modal-body">
+                @if(!string.IsNullOrEmpty(ErrorMessage))
+                {
+                    <div class="ut-alert ut-alert--danger" style="margin-bottom: 16px;">
+                        <svg style="width: 16px; height: 16px; flex-shrink: 0;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                        <span>@ErrorMessage</span>
+                    </div>
+                }
+                <div style="display: grid; grid-template-columns: 1fr; gap: 20px;" class="md:grid-cols-2">
+                    <div>
+                        @* Image Carousel *@
+                        <div style="position: relative; width: 100%; aspect-ratio: 1/1; background-color: #f5f4f0; border-radius: var(--radius-lg); overflow: hidden; border: 1px solid #e5e3dc; margin-bottom: 12px; cursor: crosshair;"
+                             onmousemove="const r=this.getBoundingClientRect();const x=(event.clientX-r.left)/r.width*100;const y=(event.clientY-r.top)/r.height*100;const i=this.querySelector('img');i.style.transformOrigin=`${x}% ${y}%`;i.style.transform='scale(2)';"
+                             onmouseleave="const i=this.querySelector('img');i.style.transformOrigin='center';i.style.transform='scale(1)';">
+                            <img src="@GetImageUrl(SelectedMainImage)" style="width: 100%; height: 100%; object-fit: cover; transition: transform 0.2s ease;" onerror="this.onerror=null;this.src='https://placehold.co/600x400?text=No+Picture';">
+                        </div>
+                        
+                        @if(ModalImages.Count > 1) {
+                            <div style="display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px;">
+                                @foreach(var img in ModalImages) {
+                                    <button type="button" @onclick="() => SelectImage(img)" style="width: 60px; height: 60px; border-radius: var(--radius-md); overflow: hidden; flex-shrink: 0; border: 2px solid @(SelectedMainImage == img ? "var(--ut-gold)" : "transparent"); opacity: @(SelectedMainImage == img ? "1" : "0.7"); cursor: pointer; padding: 0; background: transparent;">
+                                        <img src="@GetImageUrl(img)" style="width: 100%; height: 100%; object-fit: cover;" />
+                                    </button>
+                                }
+                            </div>
+                        }
+                    </div>
+
+                    <div style="display: flex; flex-direction: column; justify-content: space-between; gap: 20px;">
+                        <div style="display: flex; flex-direction: column; gap: 16px;">
+                            @* Product Info *@
+                            <div>
+                                <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 4px;">
+                                    <h4 style="font-size: var(--font-size-base); font-weight: 700; color: var(--ut-dark); margin: 0;">@SelectedProduct.name</h4>
+                                    <div style="text-align: right; flex-shrink: 0;">
+                                        <span style="font-size: var(--font-size-xs); color: var(--ut-muted);">Kredit</span>
+                                        <div style="font-weight: 800; color: var(--ut-gold); font-size: 1.125rem; line-height: 1;">
+                                            @if (SelectedProduct.transaction_type == "BORROW")
+                                            {
+                                                <span style="color: var(--ut-muted);">-</span>
+                                            }
+                                            else
+                                            {
+                                                <span>@SelectedProduct.value</span><span style="font-size: 0.6rem; font-weight: normal; color: var(--ut-muted); margin-left: 2px;">poin</span>
+                                            }
+                                        </div>
+                                    </div>
+                                </div>
+                                <code style="font-size: 0.65rem; font-weight: 600; color: var(--zinc-600); background: #f0ede5; padding: 2px 6px; border-radius: 4px;">@SelectedProduct.sku</code>
+                                
+                                @if (!string.IsNullOrEmpty(SelectedProduct.description))
+                                {
+                                    <div style="margin-top: 12px; width: 100%; background: #f9f8f6; border: 1px solid #e5e3dc; border-radius: var(--radius-lg); padding: 14px;">
+                                        <h5 style="font-size: var(--font-size-xs); font-weight: 700; color: var(--ut-dark); margin: 0 0 4px 0;">Deskripsi Produk</h5>
+                                        <p style="font-size: var(--font-size-xs); color: #5a5855; line-height: 1.6; white-space: pre-wrap; margin: 0;">@SelectedProduct.description</p>
+                                    </div>
+                                }
+                            </div>
+
+                            <button type="button" @onclick="OpenBorrowHistoryModal" @onclick:stopPropagation="true"
+                                    class="ut-btn ut-btn--secondary ut-btn--sm" style="width: 100%;">
+                                <svg style="width: 16px; height: 16px;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                                Lihat Riwayat Peminjam / Requester
+                            </button>
+
+                            @* Types / Variants *@
+                            @if (SelectedProduct.ProductVariants != null && SelectedProduct.ProductVariants.Any())
+                            {
+                                var colors = SelectedProduct.ProductVariants.Select(v => v.color).Where(c => !string.IsNullOrEmpty(c)).Distinct().ToList();
+                                var sizes = SelectedProduct.ProductVariants.Select(v => v.size).Where(s => !string.IsNullOrEmpty(s)).Distinct().ToList();
+
+                                <div style="display: flex; gap: 16px; padding-bottom: 12px; border-bottom: 1px solid #f0ede5;">
+                                    @if (colors.Any())
+                                    {
+                                        <div style="flex: 1;">
+                                            <label style="display: block; font-size: var(--font-size-xs); font-weight: 600; color: #5a5855; margin-bottom: 8px;">Jenis / Tipe</label>
+                                            <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+                                                @foreach(var c in colors)
+                                                {
+                                                    bool isAvailable = IsColorAvailable(c!);
+                                                    <button type="button" @onclick="() => SelectColor(c!)"
+                                                            class="ut-btn @(SelectedVariantColor == c ? "ut-btn--primary" : "ut-btn--secondary") ut-btn--xs"
+                                                            style="@(!isAvailable ? "opacity: 0.5; cursor: not-allowed;" : "")">
+                                                        @c
+                                                    </button>
+                                                }
+                                            </div>
+                                        </div>
+                                    }
+                                    @if (sizes.Any())
+                                    {
+                                        <div style="flex: 1;">
+                                            <label style="display: block; font-size: var(--font-size-xs); font-weight: 600; color: #5a5855; margin-bottom: 8px;">Ukuran</label>
+                                            <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+                                                @foreach(var s in sizes)
+                                                {
+                                                    bool isAvailable = IsSizeAvailable(s!);
+                                                    <button type="button" @onclick="() => SelectSize(s!)"
+                                                            class="ut-btn @(SelectedVariantSize == s ? "ut-btn--primary" : "ut-btn--secondary") ut-btn--xs"
+                                                            style="@(!isAvailable ? "opacity: 0.5; cursor: not-allowed;" : "")">
+                                                        @s
+                                                    </button>
+                                                }
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                            }
+
+                            @* Transaction Settings *@
+                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                                 <div>
+                                     <label class="ut-form-label">Tipe Transaksi</label>
+                                     <select @bind="SelectedRequestType" class="ut-select">
+                                         @if (SelectedProduct.transaction_type == "BORROW") {
+                                             <option value="BORROW">Pinjam</option>
+                                         } else if (SelectedProduct.transaction_type == "REQUEST") {
+                                             <option value="GIVEAWAY">Minta / Ambil</option>
+                                         } else {
+                                             <option value="BORROW">Pinjam</option>
+                                             <option value="GIVEAWAY">Minta / Ambil</option>
+                                         }
+                                     </select>
+                                 </div>
+                                 <div>
+                                     <label class="ut-form-label">Jumlah <span style="color: var(--ut-danger);">*</span></label>
+                                     <div style="display: flex; align-items: center; border: 1px solid #e5e3dc; border-radius: var(--radius-md); overflow: hidden; background: #ffffff;">
+                                         <button type="button" @onclick="() => { if(SelectedQuantity > 1) SelectedQuantity--; }" class="ut-btn ut-btn--ghost ut-btn--sm" style="border-radius: 0; width: 36px; padding: 0;">-</button>
+                                         <input type="number" @bind="SelectedQuantity" @bind:event="oninput" min="1" max="@GetMaxStock()" style="flex: 1; text-align: center; border: none; font-size: var(--font-size-sm); outline: none;">
+                                         <button type="button" @onclick="() => { if(SelectedQuantity < GetMaxStock()) SelectedQuantity++; }" class="ut-btn ut-btn--ghost ut-btn--sm" style="border-radius: 0; width: 36px; padding: 0;">+</button>
+                                     </div>
+                                     <p style="font-size: 0.65rem; color: var(--ut-muted); margin-top: 4px;">Sisa @GetMaxStock() @(SelectedProduct.Unit?.name ?? "unit")</p>
+                                 </div>
+                             </div>
+                             @if (SelectedRequestType == "BORROW")
+                             {
+                                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; background: #f9f8f6; padding: 12px; border-radius: var(--radius-md); border: 1px solid #e5e3dc; margin-top: 12px;">
+                                     <div>
+                                         <label class="ut-form-label" style="font-size: 0.65rem;">Tgl Pinjam <span style="color: var(--ut-danger);">*</span></label>
+                                         <input type="date" @bind="SelectedStartDate" min="@TodayDateString" class="ut-input">
+                                     </div>
+                                     <div>
+                                         <label class="ut-form-label" style="font-size: 0.65rem;">Tgl Kembali <span style="color: var(--ut-danger);">*</span></label>
+                                         <input type="date" @bind="SelectedEndDate" class="ut-input">
+                                     </div>
+                                 </div>
+                             }
+                             @if (SelectedRequestType == "GIVEAWAY")
+                             {
+                                 <div style="background: #f9f8f6; padding: 12px; border-radius: var(--radius-md); border: 1px solid #e5e3dc; margin-top: 12px;">
+                                     <div>
+                                         <label class="ut-form-label" style="font-size: 0.65rem;">Tanggal Pengambilan <span style="color: var(--ut-danger);">*</span></label>
+                                         <input type="date" @bind="SelectedPickupDate" min="@TodayDateString" class="ut-input">
+                                     </div>
+                                 </div>
+                             }
+                        </div>
+
+                        <div style="border-radius: var(--radius-xl); border: 1px solid #e5e3dc; background: #f9f8f6; padding: 16px; margin-top: 16px;">
+                            <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px;">
+                                <div>
+                                    <span style="font-size: 0.65rem; color: var(--ut-muted); font-weight: 600; text-transform: uppercase;">Total Kredit</span>
+                                    <div style="font-size: 1.5rem; font-weight: 800; color: var(--ut-dark);">
+                                        <span>@(SelectedRequestType == "GIVEAWAY" ? SelectedProduct.value * SelectedQuantity : 0)</span>
+                                        <span style="font-size: 0.65rem; font-weight: normal; color: var(--ut-muted);">poin</span>
+                                    </div>
+                                </div>
+                                <button type="button" @onclick="AddToCart" disabled="@(GetMaxStock() <= 0)" class="ut-btn ut-btn--primary">
+                                    @(GetMaxStock() <= 0 ? "Stok Habis" : "+ Pengajuan")
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private int WidgetTotalItems = 0;
+    private bool ShowPoin = false;
+    private int PendingApprovals = 0;
+    private int TotalStock = 0;
+    private int OverdueReturnCount = 0;
+    
+    private List<DashboardService.ActionItemModel> ActionItems = new();
+    private bool ActionItemsExpanded = false;
+    
+    private List<Category>? Categories;
+    private List<Division>? Divisions;
+    private List<Product>? CatalogProducts;
+    private List<Transaction>? ActiveBorrows;
+    private List<Product>? LowStockProducts;
+    private int DonutApproved;
+    private int DonutRejected;
+    private int DonutPending;
+    
+    private int MerchAvailable;
+    private int MerchLowStock;
+    private int MerchOutOfStock;
+    
+    private int BorrowOverdue;
+    private int BorrowAvailable;
+    private int BorrowBorrowed;
+    
+    private int CurrentPage = 1;
+    private int PageSize = 15;
+    private int TotalItems = 0;
+    private int TotalPages = 0;
+    
+    private int? SelectedCategoryId;
+    private string? ErrorMessage;
+    
+    private bool ShowProductModal = false;
+    private bool ShowBorrowHistoryModal = false;
+    private List<Transaction>? ProductRequestHistory;
+    private bool IsProductHistoryLoading = false;
+    private string? CartToast;
+    private Product? SelectedProduct;
+    private int SelectedQuantity = 1;
+    private string SelectedRequestType = "BORROW";
+    
+    private DateTime? SelectedStartDate;
+    private DateTime? SelectedEndDate;
+
+    private string SelectedMainImage = "";
+    private List<string> ModalImages = new();
+    private int? SelectedVariantId;
+    private string? SelectedVariantColor;
+    private string? SelectedVariantSize;
+    
+    private int CurrentUserId = 0;
+    private string? UserRole; private System.Security.Claims.ClaimsPrincipal userPrincipal = new System.Security.Claims.ClaimsPrincipal();
+    private bool IsStaffOrUser => string.Equals(UserRole, "staff", StringComparison.OrdinalIgnoreCase) || string.Equals(UserRole, "user", StringComparison.OrdinalIgnoreCase);
+    private string? ApplicantName;
+    private string? ApplicantNrp;
+    private int? UserDivisionId;
+    private int UserPoin = 0;
+    
+    private string? EventName
+    {
+        get => CartService.EventName;
+        set => CartService.EventName = value;
+    }
+    private DateTime? EventDate
+    {
+        get => CartService.EventDate;
+        set => CartService.EventDate = value;
+    }
+    private string? Notes
+    {
+        get => CartService.Notes;
+        set => CartService.Notes = value;
+    }
+    private DateTime? SelectedPickupDate;
+    private string TodayDateString => DateTime.Today.ToString("yyyy-MM-dd");
+
+    protected override async Task OnInitializedAsync()
+    {
+        DashboardState.OnDashboardUpdated += DashboardUpdated;
+        CartService.OnChange += StateHasChanged;
+        
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+
+        if (user.Identity != null && user.Identity.IsAuthenticated)
+        {
+            var idClaim = user.FindFirst(ClaimTypes.NameIdentifier);
+            if (idClaim != null && int.TryParse(idClaim.Value, out int id))
+            {
+                CurrentUserId = id;
+            }
+            UserRole = user.FindFirst(ClaimTypes.Role)?.Value; userPrincipal = user;
+            ApplicantName = user.Identity.Name;
+            
+            // Get user's exact details from db
+            if(CurrentUserId > 0)
+            {
+                var profile = await UserService.GetUserByIdAsync(CurrentUserId);
+                if (profile != null)
+                {
+                    if (!string.IsNullOrWhiteSpace(profile.name))
+                    {
+                        ApplicantName = profile.name;
+                    }
+                    ApplicantNrp = profile.nrp;
+                    UserDivisionId = profile.division_id;
+                    UserPoin = profile.poin ?? 0;
+                }
+            }
+        }
+
+        await LoadData(1);
+    }
+
+    private bool _shouldRenderCharts = false;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_shouldRenderCharts && (userPrincipal.HasAnyPermission(WMS_UnitedTracors_Blazor.Helpers.Permissions.ApprovalStage1, WMS_UnitedTracors_Blazor.Helpers.Permissions.ApprovalStage2, WMS_UnitedTracors_Blazor.Helpers.Permissions.ApprovalManager)))
+        {
+            _shouldRenderCharts = false;
+            await JSRuntime.InvokeVoidAsync("renderDashboardCharts", new {
+                donutData = new { approved = DonutApproved, rejected = DonutRejected, pending = DonutPending },
+                merchStatus = new { available = MerchAvailable, low_stock = MerchLowStock, out_of_stock = MerchOutOfStock },
+                borrowStatus = new { overdue = BorrowOverdue, available = BorrowAvailable, borrowed = BorrowBorrowed }
+            });
+        }
+    }
+
+    private async Task LoadData(int page)
+    {
+        CurrentPage = page;
+        
+        var data = await DashboardService.GetDashboardDataAsync(SelectedCategoryId, SearchQuery, CurrentPage, PageSize);
+        
+        WidgetTotalItems = data.WidgetTotalItems;
+        PendingApprovals = data.PendingApprovals;
+        TotalStock = data.TotalStock;
+        OverdueReturnCount = data.BorrowOverdue;
+        Categories = data.Categories;
+        Divisions = data.Divisions;
+        CatalogProducts = data.CatalogProducts;
+        TotalItems = data.TotalItems;
+        TotalPages = data.TotalPages;
+
+        LowStockProducts = data.LowStockProducts;
+        DonutApproved = data.DonutApproved;
+        DonutRejected = data.DonutRejected;
+        DonutPending = data.DonutPending;
+        MerchAvailable = data.MerchAvailable;
+        MerchLowStock = data.MerchLowStock;
+        MerchOutOfStock = data.MerchOutOfStock;
+        BorrowOverdue = data.BorrowOverdue;
+        BorrowAvailable = data.BorrowAvailable;
+        BorrowBorrowed = data.BorrowBorrowed;
+
+        if (CurrentUserId > 0)
+        {
+            ActiveBorrows = await DashboardService.GetActiveBorrowsAsync(CurrentUserId, UserRole);
+            ActionItems = await DashboardService.GetUserActionItemsAsync(CurrentUserId, userPrincipal);
+
+        }
+
+        _shouldRenderCharts = true;
+    }
+
+    private async Task FilterByCategory(int? categoryId)
+    {
+        SelectedCategoryId = categoryId;
+        await LoadData(1);
+    }
+    
+    private void OpenProductModal(Product product)
+    {
+        ErrorMessage = null;
+        SelectedProduct = product;
+        SelectedQuantity = 1;
+        SelectedRequestType = product.transaction_type == "REQUEST" ? "GIVEAWAY" : "BORROW";
+        SelectedStartDate = null;
+        SelectedEndDate = null;
+        
+        ModalImages.Clear();
+        if (!string.IsNullOrEmpty(product.image))
+        {
+            ModalImages.Add(NormalizeImagePath(product.image));
+        }
+        if (!string.IsNullOrEmpty(product.images))
+        {
+            try
+            {
+                var extraImages = System.Text.Json.JsonSerializer.Deserialize<List<string>>(product.images);
+                if (extraImages != null)
+                {
+                    ModalImages.AddRange(extraImages.Select(NormalizeImagePath));
+                }
+            }
+            catch {}
+        }
+        
+        ModalImages = ModalImages.Where(i => !string.IsNullOrEmpty(i)).Distinct().ToList();
+        SelectedMainImage = ModalImages.FirstOrDefault() ?? "https://placehold.co/600x400?text=No+Picture";
+        
+        // Variants are already filtered by EF Core Include (is_hidden == 0)
+
+        if (product.ProductVariants != null && product.ProductVariants.Any())
+        {
+            var firstVar = product.ProductVariants.First();
+            SelectedVariantColor = firstVar.color;
+            SelectedVariantSize = firstVar.size;
+            SelectedVariantId = firstVar.id;
+            if (!string.IsNullOrEmpty(firstVar.image))
+            {
+                SelectedMainImage = NormalizeImagePath(firstVar.image);
+            }
+        }
+        else
+        {
+            SelectedVariantColor = null;
+            SelectedVariantSize = null;
+            SelectedVariantId = null;
+        }
+
+        ShowProductModal = true;
+    }
+    
+    private bool IsColorAvailable(string color)
+    {
+        if (SelectedProduct?.ProductVariants == null) return false;
+        if (string.IsNullOrEmpty(SelectedVariantSize)) return true;
+        return SelectedProduct.ProductVariants.Any(v => v.color == color && v.size == SelectedVariantSize);
+    }
+
+    private bool IsSizeAvailable(string size)
+    {
+        if (SelectedProduct?.ProductVariants == null) return false;
+        if (string.IsNullOrEmpty(SelectedVariantColor)) return true;
+        return SelectedProduct.ProductVariants.Any(v => v.size == size && v.color == SelectedVariantColor);
+    }
+
+    private void SelectColor(string color)
+    {
+        if (SelectedProduct?.ProductVariants == null)
+        {
+            SelectedVariantColor = color;
+            return;
+        }
+
+        SelectedVariantColor = color;
+
+        if (!SelectedProduct.ProductVariants.Any(v => v.color == color && v.size == SelectedVariantSize))
+        {
+            SelectedVariantSize = SelectedProduct.ProductVariants.FirstOrDefault(v => v.color == color)?.size;
+        }
+
+        UpdateSelectedVariant();
+    }
+
+    private void SelectSize(string size)
+    {
+        if (SelectedProduct?.ProductVariants == null)
+        {
+            SelectedVariantSize = size;
+            return;
+        }
+
+        SelectedVariantSize = size;
+
+        if (!SelectedProduct.ProductVariants.Any(v => v.size == size && v.color == SelectedVariantColor))
+        {
+            SelectedVariantColor = SelectedProduct.ProductVariants.FirstOrDefault(v => v.size == size)?.color;
+        }
+
+        UpdateSelectedVariant();
+    }
+
+    private void SelectImage(string img)
+    {
+        var normalizedImage = NormalizeImagePath(img);
+        SelectedMainImage = normalizedImage;
+        
+        if (SelectedProduct?.ProductVariants != null && ModalImages.Count > 1)
+        {
+            var variantWithImage = SelectedProduct.ProductVariants.FirstOrDefault(v =>
+                string.Equals(NormalizeImagePath(v.image), normalizedImage, StringComparison.OrdinalIgnoreCase));
+
+            if (variantWithImage != null)
+            {
+                SelectedVariantColor = variantWithImage.color;
+                SelectedVariantSize = variantWithImage.size;
+                SelectedVariantId = variantWithImage.id;
+                SelectedQuantity = 1;
+                return;
+            }
+
+            var colorsList = SelectedProduct.ProductVariants.Select(v => v.color).Where(c => !string.IsNullOrEmpty(c)).Distinct().ToList();
+            int imgIndex = ModalImages.IndexOf(normalizedImage);
+
+            if (imgIndex > 0 && imgIndex <= colorsList.Count)
+            {
+                var matchedColor = colorsList[imgIndex - 1];
+                var matchedVariant = SelectedProduct.ProductVariants
+                    .FirstOrDefault(v => v.color == matchedColor);
+                if (matchedVariant != null)
+                {
+                    SelectedVariantColor = matchedVariant.color;
+                    SelectedVariantSize = matchedVariant.size;
+                    SelectedVariantId = matchedVariant.id;
+                }
+            }
+        }
+        SelectedQuantity = 1;
+    }
+
+    private void UpdateSelectedVariant()
+    {
+        if (SelectedProduct?.ProductVariants != null)
+        {
+            var variant = SelectedProduct.ProductVariants.FirstOrDefault(v =>
+                !string.IsNullOrEmpty(SelectedVariantColor) && !string.IsNullOrEmpty(SelectedVariantSize) &&
+                v.color == SelectedVariantColor && v.size == SelectedVariantSize)
+                ?? SelectedProduct.ProductVariants.FirstOrDefault(v =>
+                    !string.IsNullOrEmpty(SelectedVariantColor) && v.color == SelectedVariantColor)
+                ?? SelectedProduct.ProductVariants.FirstOrDefault(v =>
+                    !string.IsNullOrEmpty(SelectedVariantSize) && v.size == SelectedVariantSize)
+                ?? SelectedProduct.ProductVariants.FirstOrDefault();
+
+            if (variant != null)
+            {
+                SelectedVariantColor = variant.color;
+                SelectedVariantSize = variant.size;
+                SelectedVariantId = variant.id;
+
+                if (!string.IsNullOrEmpty(variant.image))
+                {
+                    SelectedMainImage = NormalizeImagePath(variant.image);
+                }
+                else
+                {
+                    var colorsList = SelectedProduct.ProductVariants.Select(v => v.color).Where(c => !string.IsNullOrEmpty(c)).Distinct().ToList();
+                    int colorIndex = colorsList.IndexOf(variant.color ?? "");
+                    if (colorIndex >= 0 && colorIndex + 1 < ModalImages.Count)
+                    {
+                        SelectedMainImage = ModalImages[colorIndex + 1];
+                    }
+                    else if (colorIndex >= 0 && colorIndex < ModalImages.Count)
+                    {
+                        SelectedMainImage = ModalImages[colorIndex];
+                    }
+                }
+            }
+        }
+
+        SelectedQuantity = 1;
+    }
+    
+    private void CloseProductModal()
+    {
+        ShowProductModal = false;
+        SelectedProduct = null;
+    }
+
+    private async Task OpenBorrowHistoryModal()
+    {
+        if (SelectedProduct == null) return;
+        IsProductHistoryLoading = true;
+        ProductRequestHistory = null;
+        ShowBorrowHistoryModal = true;
+        StateHasChanged();
+        try
+        {
+            ProductRequestHistory = await TransactionService.GetProductRequestHistoryAsync(SelectedProduct.id);
+        }
+        catch
+        {
+            ProductRequestHistory = new List<Transaction>();
+        }
+        finally
+        {
+            IsProductHistoryLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private void CloseBorrowHistoryModal()
+    {
+        ShowBorrowHistoryModal = false;
+        ProductRequestHistory = null;
+    }
+
+    private string NormalizeImagePath(string? image)
+    {
+        if (string.IsNullOrWhiteSpace(image))
+        {
+            return string.Empty;
+        }
+
+        var normalized = image.Trim();
+        if (normalized.StartsWith("/"))
+        {
+            normalized = normalized[1..];
+        }
+
+        return normalized;
+    }
+
+    private string GetProductDisplayImage(Product product)
+    {
+        if (!string.IsNullOrEmpty(product.image))
+        {
+            return GetImageUrl(product.image);
+        }
+        
+        if (!string.IsNullOrEmpty(product.images))
+        {
+            try
+            {
+                var imgList = System.Text.Json.JsonSerializer.Deserialize<List<string>>(product.images);
+                if (imgList != null && imgList.Any())
+                {
+                    return GetImageUrl(imgList.First());
+                }
+            }
+            catch
+            {
+                // Ignore parse errors
+            }
+        }
+        
+        return "https://placehold.co/600x400?text=No+Picture";
+    }
+
+    private string GetImageUrl(string? image)
+    {
+        var normalized = NormalizeImagePath(image);
+        if (string.IsNullOrEmpty(normalized))
+        {
+            return string.Empty;
+        }
+
+        if (normalized.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || normalized.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            return normalized;
+        }
+
+        if (normalized.StartsWith("images/", StringComparison.OrdinalIgnoreCase) || normalized.StartsWith("storage/", StringComparison.OrdinalIgnoreCase))
+        {
+            return "/" + normalized;
+        }
+
+        return $"/storage/{normalized}";
+    }
+    
+    private int GetMaxStock()
+    {
+        if (SelectedVariantId.HasValue && SelectedProduct?.ProductVariants != null)
+        {
+            var variant = SelectedProduct.ProductVariants.FirstOrDefault(v => v.id == SelectedVariantId.Value);
+            if (variant != null) return variant.stock;
+        }
+        return SelectedProduct?.current_stock ?? 0;
+    }
+
+    private void AddToCart()
+    {
+        if (SelectedProduct != null && SelectedQuantity > 0)
+        {
+            int maxStock = GetMaxStock();
+            if (SelectedQuantity > maxStock)
+            {
+                ErrorMessage = "Stok tidak mencukupi.";
+                return;
+            }
+            
+            CartService.AddToCart(new CartItem
+            {
+                Sku = SelectedProduct.sku ?? "",
+                Name = SelectedProduct.name ?? "",
+                Quantity = SelectedQuantity,
+                RequestType = SelectedRequestType,
+                BaseCredit = SelectedProduct.value,
+                MaxStock = maxStock,
+                UnitName = SelectedProduct.Unit?.name ?? "unit",
+                ProductVariantId = SelectedVariantId,
+                VariantColor = SelectedVariantColor,
+                VariantSize = SelectedVariantSize
+            });
+            var addedName = SelectedProduct.name;
+            CloseProductModal();
+            // Jangan auto-buka keranjang — biarkan user memilih barang lain dulu,
+            // lalu buka keranjang secara manual. Tampilkan toast singkat sebagai konfirmasi.
+            CartToast = $"\"{addedName}\" ditambahkan ke daftar pengajuan.";
+            _ = ClearCartToastAfterDelay();
+        }
+    }
+
+    private async Task ClearCartToastAfterDelay()
+    {
+        await Task.Delay(2500);
+        CartToast = null;
+        await InvokeAsync(StateHasChanged);
+    }
+    
+    private bool _disposed;
+    
+    private async void DashboardUpdated()
+    {
+        if (_disposed) return;
+        try
+        {
+            await InvokeAsync(async () =>
+            {
+                if (_disposed) return;
+                await LoadData(CurrentPage);
+                StateHasChanged();
+            });
+        }
+        catch (Exception)
+        {
+            // Prevent circuit crash from background dashboard refresh
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        DashboardState.OnDashboardUpdated -= DashboardUpdated;
+        CartService.OnChange -= StateHasChanged;
+    }
+
+    private string _searchQuery = "";
+
+    private string SearchQuery
+    {
+        get => _searchQuery;
+        set
+        {
+            if (_searchQuery != value)
+            {
+                _searchQuery = value;
+                
+                // Setiap kali user mengetik/menghapus huruf, jalankan fungsi ini otomatis
+                _ = InvokeAsync(async () =>
+                {
+                    await LoadData(1);
+                    StateHasChanged();
+                });
+            }
+        }
+    }
+}

@@ -1,0 +1,2780 @@
+@page "/Approval"
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Forms
+@using System.Security.Claims
+@using UT_WMSDotnet.Models
+@using WMS_UnitedTracors_Blazor.Services
+@implements IDisposable
+@inject ApprovalService ApprovalService
+@inject TransactionService TransactionService
+@inject ReturnService ReturnService
+@inject ProfileService ProfileService
+@inject TransactionNotificationService TransactionNotificationService
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider AuthStateProvider
+@inject DashboardStateService DashboardState
+@rendermode InteractiveServer
+
+<PageTitle>Sistem Inventaris - Persetujuan</PageTitle>
+
+<LoadingOverlay IsVisible="IsProcessing" Message="Memproses Persetujuan Transaksi..." SubMessage="Mohon tunggu sebentar..." />
+
+<style>
+    .split-container {
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+        width: 100%;
+        align-items: stretch;
+    }
+    @@media (min-width: 768px) {
+        .split-container {
+            flex-direction: row;
+        }
+        .split-left {
+            width: 380px !important;
+            min-width: 380px !important;
+            flex-shrink: 0 !important;
+        }
+        .split-right {
+            flex: 1 1 0% !important;
+            min-width: 0 !important;
+        }
+    }
+</style>
+
+<div class="py-8 bg-[#f5f4f0] min-h-screen font-sans pb-36 md:pb-24">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        
+        <div class="mb-6">
+            <h1 class="text-[1.6rem] font-bold text-[#1a1a1a] leading-none tracking-tight">Dasbor <span class="text-[#e8a000]">Persetujuan</span></h1>
+            <div class="text-[0.72rem] font-medium text-[#a09e99] mt-1">@DateTime.Now.ToString("dddd, dd MMMM yyyy")</div>
+        </div>
+
+        <!-- Premium Category Selector -->
+        <div class="mb-6 bg-white p-1.5 sm:p-2 rounded-2xl border border-[#e5e3dc] shadow-sm flex flex-row w-full gap-1 sm:gap-2">
+            <button type="button" @onclick='() => ChangeCategory("borrow")'
+                    class="flex-1 py-2 sm:py-3 px-1 sm:px-4 rounded-xl font-extrabold text-[9px] sm:text-sm transition-all duration-200 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2.5 focus:outline-none select-none text-center leading-tight @(ActiveCategory == "borrow" ? "bg-[#eef6fd] text-[#1a6b8a] border border-[#d9e6f3] border-b-2 border-b-[#1a6b8a] shadow-sm" : "text-[#5a5855] hover:bg-[#eef6fd]/30 hover:text-[#1a6b8a]")">
+                <span>Transaksi Peminjaman</span>
+                @if (TotalBorrowCount > 0)
+                {
+                    <span class="px-1.5 sm:px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-black shrink-0 mt-1 sm:mt-0 @(ActiveCategory == "borrow" ? "bg-[#1a6b8a] text-white" : "bg-[#e7f1fb] text-[#1a6b8a]")">@TotalBorrowCount</span>
+                }
+            </button>
+            
+            <button type="button" @onclick='() => ChangeCategory("giveaway")'
+                    class="flex-1 py-2 sm:py-3 px-1 sm:px-4 rounded-xl font-extrabold text-[9px] sm:text-sm transition-all duration-200 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2.5 focus:outline-none select-none text-center leading-tight @(ActiveCategory == "giveaway" ? "bg-[#eef9f0] text-[#1a7a30] border border-[#b8e8c0] border-b-2 border-b-[#1a7a30] shadow-sm" : "text-[#5a5855] hover:bg-[#eef9f0]/30 hover:text-[#1a7a30]")">
+                <span>Transaksi Permintaan</span>
+                @if (TotalGiveawayCount > 0)
+                {
+                    <span class="px-1.5 sm:px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-black shrink-0 mt-1 sm:mt-0 @(ActiveCategory == "giveaway" ? "bg-[#1a7a30] text-white" : "bg-[#eef9f0] text-[#1a7a30]")">@TotalGiveawayCount</span>
+                }
+            </button>
+            
+            <button type="button" @onclick='() => ChangeCategory("profile")'
+                    class="flex-1 py-2 sm:py-3 px-1 sm:px-4 rounded-xl font-extrabold text-[9px] sm:text-sm transition-all duration-200 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2.5 focus:outline-none select-none text-center leading-tight @(ActiveCategory == "profile" ? "bg-[#fff8e6] text-[#b37a00] border border-[#ffe099] border-b-2 border-b-[#b37a00] shadow-sm" : "text-[#5a5855] hover:bg-[#fff8e6]/30 hover:text-[#b37a00]")">
+                <span>Manajemen Profil</span>
+                @if (TotalProfileCount > 0)
+                {
+                    <span class="px-1.5 sm:px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-black shrink-0 mt-1 sm:mt-0 @(ActiveCategory == "profile" ? "bg-[#b37a00] text-white" : "bg-[#fff8e6] text-[#b37a00]")">@TotalProfileCount</span>
+                }
+            </button>
+        </div>
+
+        <!-- Premium Dashboard Overview Stats -->
+        <!-- Premium Dashboard Overview Stats -->
+        @if (ActiveCategory == "borrow")
+        {
+            var borrowNewCount = GroupedApprovals?.Values.Count(g => g.FirstOrDefault()?.request_type == "BORROW") ?? 0;
+            var borrowHandoverCount = GroupedHandovers?.Values.Count(g => g.Any(i => i.request_type == "BORROW")) ?? 0;
+            var borrowReturnCount = GroupedPendingReturns?.Count ?? 0;
+
+            <div class="mb-6 bg-white p-1.5 rounded-2xl border border-[#e5e3dc] shadow-sm flex flex-row w-full gap-1 sm:gap-2">
+                <!-- Permintaan Baru -->
+                <button type="button" @onclick='() => ChangeTab("new")' 
+                        class="flex-1 py-2 sm:py-2.5 px-1 sm:px-4 rounded-xl font-extrabold text-[9px] sm:text-sm transition-all duration-200 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2.5 focus:outline-none select-none text-center leading-tight border @(ActiveTab == "new" ? "bg-[#1a6b8a] text-white border-[#1a6b8a] shadow-sm" : "bg-white text-gray-500 border-transparent hover:bg-gray-50 hover:text-[#1a6b8a]")">
+                    <span>Permintaan Baru</span>
+                    <span class="w-4 h-4 sm:w-5 sm:h-5 rounded-full text-[9px] sm:text-[10px] font-black shrink-0 flex items-center justify-center mt-0.5 sm:mt-0 @(ActiveTab == "new" ? "bg-[#e8a000] text-[#1a1a1a]" : "bg-[#e7f1fb] text-[#1a6b8a]")">@borrowNewCount</span>
+                </button>
+
+                <!-- Serah Terima -->
+                <button type="button" @onclick='() => ChangeTab("handovers")'
+                        class="flex-1 py-2 sm:py-2.5 px-1 sm:px-4 rounded-xl font-extrabold text-[9px] sm:text-sm transition-all duration-200 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2.5 focus:outline-none select-none text-center leading-tight border @(ActiveTab == "handovers" ? "bg-[#1a6b8a] text-white border-[#1a6b8a] shadow-sm" : "bg-white text-gray-500 border-transparent hover:bg-gray-50 hover:text-[#1a6b8a]")">
+                    <span>Serah Terima</span>
+                    <span class="w-4 h-4 sm:w-5 sm:h-5 rounded-full text-[9px] sm:text-[10px] font-black shrink-0 flex items-center justify-center mt-0.5 sm:mt-0 @(ActiveTab == "handovers" ? "bg-[#e8a000] text-[#1a1a1a]" : "bg-[#e7f1fb] text-[#1a6b8a]")">@borrowHandoverCount</span>
+                </button>
+
+                <!-- Pengembalian -->
+                <button type="button" @onclick='() => ChangeTab("returns")'
+                        class="flex-1 py-2 sm:py-2.5 px-1 sm:px-4 rounded-xl font-extrabold text-[9px] sm:text-sm transition-all duration-200 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2.5 focus:outline-none select-none text-center leading-tight border @(ActiveTab == "returns" ? "bg-[#1a6b8a] text-white border-[#1a6b8a] shadow-sm" : "bg-white text-gray-500 border-transparent hover:bg-gray-50 hover:text-[#1a6b8a]")">
+                    <span>Pengembalian</span>
+                    <span class="w-4 h-4 sm:w-5 sm:h-5 rounded-full text-[9px] sm:text-[10px] font-black shrink-0 flex items-center justify-center mt-0.5 sm:mt-0 @(ActiveTab == "returns" ? "bg-[#e8a000] text-[#1a1a1a]" : "bg-[#e7f1fb] text-[#1a6b8a]")">@borrowReturnCount</span>
+                </button>
+            </div>
+        }
+        else if (ActiveCategory == "giveaway")
+        {
+            var giveawayNewCount = GroupedApprovals?.Values.Count(g => g.FirstOrDefault()?.request_type == "GIVEAWAY") ?? 0;
+            var giveawayHandoverCount = GroupedHandovers?.Values.Count(g => g.Any(i => i.request_type == "GIVEAWAY")) ?? 0;
+            var giveawayDocumentationCount = GroupedDocumentations?.Values.Count ?? 0;
+
+            <div class="mb-6 bg-white p-1.5 rounded-2xl border border-[#e5e3dc] shadow-sm flex flex-row w-full gap-1 sm:gap-2">
+                <!-- Permintaan Baru -->
+                <button type="button" @onclick='() => ChangeTab("new")' 
+                        class="flex-1 py-2 sm:py-2.5 px-1 sm:px-4 rounded-xl font-extrabold text-[9px] sm:text-sm transition-all duration-200 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2.5 focus:outline-none select-none text-center leading-tight border @(ActiveTab == "new" ? "bg-[#1a7a30] text-white border-[#1a7a30] shadow-sm" : "bg-white text-gray-500 border-transparent hover:bg-gray-50 hover:text-[#1a7a30]")">
+                    <span>Permintaan Baru</span>
+                    <span class="w-4 h-4 sm:w-5 sm:h-5 rounded-full text-[9px] sm:text-[10px] font-black shrink-0 flex items-center justify-center mt-0.5 sm:mt-0 @(ActiveTab == "new" ? "bg-[#e8a000] text-[#1a1a1a]" : "bg-[#eef9f0] text-[#1a7a30]")">@giveawayNewCount</span>
+                </button>
+
+                <!-- Serah Terima -->
+                <button type="button" @onclick='() => ChangeTab("handovers")'
+                        class="flex-1 py-2 sm:py-2.5 px-1 sm:px-4 rounded-xl font-extrabold text-[9px] sm:text-sm transition-all duration-200 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2.5 focus:outline-none select-none text-center leading-tight border @(ActiveTab == "handovers" ? "bg-[#1a7a30] text-white border-[#1a7a30] shadow-sm" : "bg-white text-gray-500 border-transparent hover:bg-gray-50 hover:text-[#1a7a30]")">
+                    <span>Serah Terima</span>
+                    <span class="w-4 h-4 sm:w-5 sm:h-5 rounded-full text-[9px] sm:text-[10px] font-black shrink-0 flex items-center justify-center mt-0.5 sm:mt-0 @(ActiveTab == "handovers" ? "bg-[#e8a000] text-[#1a1a1a]" : "bg-[#eef9f0] text-[#1a7a30]")">@giveawayHandoverCount</span>
+                </button>
+
+                <!-- Persetujuan Dokumentasi -->
+                <button type="button" @onclick='() => ChangeTab("documentations")'
+                        class="flex-1 py-2 sm:py-2.5 px-1 sm:px-4 rounded-xl font-extrabold text-[9px] sm:text-sm transition-all duration-200 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2.5 focus:outline-none select-none text-center leading-tight border @(ActiveTab == "documentations" ? "bg-[#1a7a30] text-white border-[#1a7a30] shadow-sm" : "bg-white text-gray-500 border-transparent hover:bg-gray-50 hover:text-[#1a7a30]")">
+                    <span class="whitespace-normal">Persetujuan Dokumentasi</span>
+                    <span class="w-4 h-4 sm:w-5 sm:h-5 rounded-full text-[9px] sm:text-[10px] font-black shrink-0 flex items-center justify-center mt-0.5 sm:mt-0 @(ActiveTab == "documentations" ? "bg-[#e8a000] text-[#1a1a1a]" : "bg-[#eef9f0] text-[#1a7a30]")">@giveawayDocumentationCount</span>
+                </button>
+            </div>
+        }
+        else if (ActiveCategory == "profile")
+        {
+            <div class="mb-6 bg-white p-2 rounded-2xl border border-[#e5e3dc] shadow-sm flex flex-row w-full gap-2 max-w-md">
+                <!-- Edit Profil Info Bar -->
+                <div class="flex-1 py-2.5 px-4 rounded-xl font-extrabold text-[10px] sm:text-sm transition-all duration-200 flex items-center justify-center gap-2.5 select-none bg-[#fff8e6] text-[#b37a00] border border-[#ffe099]">
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+                    <span>Permintaan Edit Profil</span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 bg-[#b37a00] text-white">@(PendingProfileRequests?.Count ?? 0)</span>
+                </div>
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(SuccessMessage))
+        {
+            <div class="mb-6 flex items-center gap-3 bg-[#eef9f0] border border-[#b8e8c0] text-[#1a7a30] px-4 py-3 rounded-xl text-sm font-bold shadow-sm animate-fadeIn">
+                <div class="w-6 h-6 rounded-full bg-[#1a7a30]/10 flex items-center justify-center shrink-0">
+                    <svg class="w-4 h-4 text-[#1a7a30]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                </div>
+                <span>@SuccessMessage</span>
+            </div>
+        }
+        @if (!string.IsNullOrEmpty(ErrorMessage))
+        {
+            <div class="mb-6 flex items-center gap-3 bg-[#fef0f0] border border-[#f8c0c0] text-[#d94040] px-4 py-3 rounded-xl text-sm font-bold shadow-sm animate-fadeIn">
+                <div class="w-6 h-6 rounded-full bg-[#d94040]/10 flex items-center justify-center shrink-0">
+                    <svg class="w-4 h-4 text-[#d94040]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                </div>
+                <span>@ErrorMessage</span>
+            </div>
+        }
+
+        @if (ActiveTab == "new")
+        {
+            @if (GroupedApprovals == null)
+            {
+                <div class="bg-white p-12 rounded-xl border border-[#e5e3dc] text-center shadow-sm text-gray-500">Memuat permohonan...</div>
+            }
+            else
+            {
+                var baseFiltered = GroupedApprovals
+                    .Where(g => g.Value.FirstOrDefault()?.request_type == (ActiveCategory == "borrow" ? "BORROW" : "GIVEAWAY"));
+
+                var filteredGroups = (SortOrder == "oldest"
+                    ? baseFiltered.OrderBy(g => g.Value.FirstOrDefault()?.created_at)
+                    : baseFiltered.OrderByDescending(g => g.Value.FirstOrDefault()?.created_at))
+                    .ToList();
+
+                @if (filteredGroups.Count == 0)
+                {
+                    <div class="bg-white p-12 rounded-xl border border-[#e5e3dc] text-center shadow-sm animate-fadeIn">
+                        <svg class="w-12 h-12 text-[#d1d0cb] mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+                        <p class="text-sm font-bold text-[#8a8880] tracking-wide">
+                            @(ActiveCategory == "borrow" ? "Tidak ada pengajuan persetujuan peminjaman saat ini." : "Tidak ada pengajuan persetujuan giveaway saat ini.")
+                        </p>
+                    </div>
+                }
+                else
+                {
+                    <div class="mb-12">
+                        <!-- Full Pane: Request List -->
+                        <div class="bg-white border border-[#e5e3dc] rounded-2xl p-4 shadow-sm flex flex-col gap-4">
+                            <!-- Left Header -->
+                            <div class="flex items-center justify-between pb-3 border-b border-[#f0ede5]">
+                                <h3 class="font-extrabold text-base text-[#1a1a1a]">Daftar Permintaan</h3>
+                                <div class="relative">
+                                    <select value="@SortOrder" @onchange="OnSortOrderChanged" class="px-3.5 py-2 border border-[#e5e3dc] rounded-xl bg-white hover:bg-gray-50 text-xs font-bold text-[#1a1a1a] cursor-pointer outline-none transition shadow-2xs">
+                                        <option value="newest">Terbaru</option>
+                                        <option value="oldest">Terlama</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <!-- Requests List -->
+                            <div class="space-y-3 max-h-[550px] overflow-y-auto pr-1 relative z-0">
+                                @foreach (var group in filteredGroups)
+                                {
+                                    var firstItem = group.Value.First();
+                                    var isSelected = SelectedGroupId == group.Key;
+                                    var isBorrow = firstItem.request_type == "BORROW";
+                                    var itemPillClass = isBorrow ? "bg-[#eef6fd] text-[#1a6b8a] border-[#d9e6f3]" : "bg-[#eef9f0] text-[#1a7a30] border-[#d8eadb]";
+                                    var iconBgClass = isBorrow ? "bg-[#eef6fd] text-[#1a6b8a] border-[#d9e6f3]" : "bg-[#eef9f0] text-[#1a7a30] border-[#d8eadb]";
+                                    
+                                    <div @onclick="@(() => Navigation.NavigateTo($"/approval-detail/{group.Key}"))"
+                                         class="p-3.5 rounded-xl border border-[#e5e3dc] hover:border-[#1a6b8a]/50 hover:bg-[#eef6fd]/20 transition-all duration-200 cursor-pointer flex items-center justify-between gap-3 relative">
+                                        <div class="flex items-center gap-2.5 min-w-0">
+                                            <!-- Indicator Dot -->
+                                            <div class="w-2 h-2 rounded-full shrink-0 @(isBorrow ? "bg-[#1a6b8a]" : "bg-[#1a7a30]")"></div>
+                                            
+                                            <!-- Request Icon -->
+                                            <div class="w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 @iconBgClass">
+                                                @if (firstItem.request_type == "GIVEAWAY")
+                                                {
+                                                    <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+                                                }
+                                                else
+                                                {
+                                                    <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                                                }
+                                            </div>
+                                            <!-- Request Info -->
+                                            <div class="min-w-0">
+                                                <div class="flex items-center gap-1.5 flex-wrap">
+                                                    <span class="px-1.5 py-0.5 bg-[#1a1a1a] text-[#e8a000] font-mono font-bold text-[10px] rounded shrink-0">
+                                                        @((firstItem.request_type == "BORROW" ? "BRW" : "GWY") + "-" + firstItem.id.ToString("D3"))
+                                                    </span>
+                                                    <h4 class="font-extrabold text-xs text-[#1a1a1a] truncate">@(firstItem.event_name ?? "-")</h4>
+                                                </div>
+                                                <div class="text-[11px] text-gray-500 font-semibold mt-0.5 truncate">
+                                                    @(firstItem.applicant_name ?? firstItem.Requester?.name ?? "Staff User")
+                                                    @if (isBorrow && firstItem.borrow_duration_days.HasValue && firstItem.borrow_duration_days.Value > 0)
+                                                    {
+                                                        <span> - Lama Pinjam: @firstItem.borrow_duration_days.Value Hari</span>
+                                                    }
+                                                </div>
+                                                <div class="text-[9px] text-gray-400 font-semibold mt-1 flex items-center gap-1">
+                                                    <svg class="w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                                                    @firstItem.created_at.ToString("dd MMM yyyy HH:mm") WIB
+                                                </div>
+                                                @if (!string.IsNullOrEmpty(firstItem.notes))
+                                                {
+                                                    <div class="text-[10px] text-amber-800 font-medium italic mt-0.5 truncate max-w-[280px]" title="@firstItem.notes">
+                                                        Catatan Pemohon: "@firstItem.notes"
+                                                    </div>
+                                                }
+                                            </div>
+                                        </div>
+                                        <!-- Right badge -->
+                                        <div class="flex items-center gap-1.5 shrink-0">
+                                            <span class="px-2 py-0.5 rounded-full text-[9px] font-black border @itemPillClass">@group.Value.Count Barang</span>
+                                            <svg class="w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/></svg>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+
+                            <!-- Left Footer -->
+                            <div class="pt-3 border-t border-[#f0ede5] flex items-center justify-between gap-3 text-xs text-gray-500">
+                                <span>Menampilkan 1 - @filteredGroups.Count dari @filteredGroups.Count</span>
+                                <div class="flex items-center gap-1">
+                                    <button type="button" class="w-7 h-7 border border-[#e5e3dc] rounded-lg hover:bg-gray-50 flex items-center justify-center font-bold text-[#1a1a1a] select-none">&lt;</button>
+                                    <button type="button" class="w-7 h-7 bg-[#1a1a1a] rounded-lg text-white flex items-center justify-center font-bold select-none">1</button>
+                                    <button type="button" class="w-7 h-7 border border-[#e5e3dc] rounded-lg hover:bg-gray-50 flex items-center justify-center font-bold text-[#1a1a1a] select-none">&gt;</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                }
+            }
+        }
+        else if (ActiveTab == "handovers")
+        {
+            var filteredHandovers = GroupedHandovers?
+                .Where(g => g.Value.Any(i => i.request_type == (ActiveCategory == "borrow" ? "BORROW" : "GIVEAWAY")))
+                .ToList() ?? new();
+
+            @if (filteredHandovers.Count == 0)
+            {
+                <div class="bg-white p-12 rounded-2xl border border-[#e5e3dc] text-center shadow-sm max-w-lg mx-auto mt-6 animate-fadeIn">
+                    <svg class="w-12 h-12 text-[#d1d0cb] mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    <p class="text-sm font-bold text-[#8a8880] tracking-wide">
+                        @(ActiveCategory == "borrow" ? "Tidak ada serah terima peminjaman pending saat ini." : "Tidak ada serah terima giveaway pending saat ini.")
+                    </p>
+                </div>
+            }
+            else
+            {
+                <div class="space-y-6">
+                    @foreach (var group in filteredHandovers)
+                    {
+                        var firstItem = group.Value.First();
+                        var isWaitingInput = group.Value.Any(i => i.status == WorkflowStatuses.WaitingHandover);
+                        var isWaitingUserConfirm = group.Value.Any(i => i.status == WorkflowStatuses.WaitingHandoverConfirm && i.handover_uploaded_by == "USER");
+                        var isWaitingVerification = group.Value.Any(i => i.status == WorkflowStatuses.WaitingAdminHandover);
+                        var isGiveawayHandover = group.Value.All(i => i.request_type == "GIVEAWAY");
+                        
+                        <div class="bg-white rounded-2xl border @GetEventThinBorderColorClass(firstItem.event_name) shadow-sm overflow-hidden animate-fadeIn border-l-4 @GetEventColorClass(firstItem.event_name, true)">
+                            <!-- Group Header Card -->
+                            <div class="px-3 sm:px-5 py-3 sm:py-5 border-b border-[#f0ede5] flex flex-col lg:flex-row lg:items-center justify-between bg-gradient-to-r @GetEventColorClass(firstItem.event_name, false) to-white gap-2 sm:gap-4">
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <h4 class="font-extrabold text-[#1a1a1a] text-sm sm:text-lg">Kegiatan: @(firstItem.event_name ?? "-")</h4>
+                                        <span class="px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 text-[9px] sm:text-[10px] font-bold border border-gray-200">@group.Value.Count Barang</span>
+                                    </div>
+                                    <div class="text-[10px] sm:text-xs text-[#6b665e] mt-1 sm:mt-1.5 font-semibold">
+                                        Pemohon: <span class="text-gray-900 font-extrabold">@(firstItem.applicant_name ?? firstItem.Requester?.name)</span>
+                                    </div>
+                                    <div class="mt-2 sm:mt-2.5">
+                                        <span class="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 rounded-lg sm:rounded-xl text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider border @(isWaitingVerification ? "bg-[#eef9f0] text-[#1a7a30] border-[#b8e8c0]" : isWaitingUserConfirm ? "bg-[#e0f2fe] text-[#1a6b8a] border-[#bae6fd]" : "bg-[#fffbeb] text-[#b77900] border-[#f3d37a]")">
+                                            <span class="w-1.5 h-1.5 rounded-full @(isWaitingVerification ? "bg-[#1a7a30]" : isWaitingUserConfirm ? "bg-[#1a6b8a]" : "bg-[#b77900]")"></span>
+                                            @(isWaitingVerification ? "Menunggu Verifikasi Admin" : isWaitingUserConfirm ? "Menunggu Konfirmasi SI" : "Menunggu Input Serah Terima")
+                                        </span>
+                                    </div>
+                                </div>
+                                
+                                <!-- Group Level Buttons -->
+                                <div class="flex gap-2 shrink-0 w-full lg:w-auto mt-2 lg:mt-0">
+                                    @if (isWaitingUserConfirm)
+                                    {
+                                        <button type="button" @onclick='() => AskConfirm("Konfirmasi Serah Terima", "Konfirmasi penerimaan bukti serah terima ini?", () => ConfirmHandoverBySi(group.Key, true), "Ya, Konfirmasi")' 
+                                                disabled="@IsProcessing" class="flex-1 lg:flex-none px-2 sm:px-4 py-2 sm:py-2.5 bg-[#1a7a30] hover:bg-[#166528] text-white text-[10px] sm:text-xs font-extrabold rounded-lg sm:rounded-xl shadow-sm transition active:scale-[0.98] disabled:opacity-50 select-none h-9 sm:h-11 flex items-center justify-center">
+                                            Konfirmasi
+                                        </button>
+                                        <button type="button" @onclick='() => AskConfirm("Tolak Serah Terima", "Tolak bukti serah terima ini?", () => ConfirmHandoverBySi(group.Key, false), "Ya, Tolak")' 
+                                                disabled="@IsProcessing" class="flex-1 lg:flex-none px-2 sm:px-4 py-2 sm:py-2.5 bg-white border border-red-200 text-red-600 hover:bg-red-50 text-[10px] sm:text-xs font-extrabold rounded-lg sm:rounded-xl transition active:scale-[0.98] disabled:opacity-50 select-none h-9 sm:h-11 flex items-center justify-center">
+                                            Tolak
+                                        </button>
+                                    }
+                                    @if (isWaitingVerification)
+                                    {
+                                        <button type="button" @onclick='() => AskConfirm("Approve Serah Terima", "Setujui bukti serah terima ini? Barang akan tercatat sebagai sedang dipinjam.", () => ApproveHandoverBatch(group.Key), "Ya, Setujui")' 
+                                                disabled="@IsProcessing" class="flex-1 lg:flex-none px-2 sm:px-4 py-2 sm:py-2.5 bg-gray-900 hover:bg-gray-800 text-white text-[10px] sm:text-xs font-extrabold rounded-lg sm:rounded-xl shadow-sm transition active:scale-[0.98] select-none h-9 sm:h-11 flex items-center justify-center">
+                                            Setujui
+                                        </button>
+                                        <button type="button" @onclick="() => OpenHandoverRejectModal(group.Key)" 
+                                                class="flex-1 lg:flex-none px-2 sm:px-4 py-2 sm:py-2.5 bg-white border border-red-200 text-red-600 hover:bg-red-50 text-[10px] sm:text-xs font-extrabold rounded-lg sm:rounded-xl transition active:scale-[0.98] select-none h-9 sm:h-11 flex items-center justify-center">
+                                            Tolak
+                                        </button>
+                                    }
+                                </div>
+                            </div>
+                            
+                            <!-- Inner Item Stack -->
+                            <div class="divide-y divide-[#f0ede5]">
+                                @foreach (var item in group.Value)
+                                {
+                                    var parsedFiles = TransactionService.ParseStoredFiles(item.handover_photo);
+                                    var hasFiles = parsedFiles.Any();
+                                    
+                                    <div class="p-3 sm:p-5 hover:bg-gray-50/40 transition-colors duration-200">
+                                        <!-- Row: Product + Meta -->
+                                        <div class="flex items-start gap-2.5 sm:gap-3.5 mb-2.5 sm:mb-3.5">
+                                            <!-- Product Thumbnail -->
+                                            <div class="w-10 h-10 sm:w-13 sm:h-13 rounded-lg sm:rounded-xl border border-gray-200 overflow-hidden shrink-0 bg-white shadow-sm flex items-center justify-center relative group cursor-pointer" data-image-popup="@ImageHelper.ResolveProduct(item.Product, "/img/logo.svg")">
+                                                <img src="@ImageHelper.ResolveProduct(item.Product, "/img/logo.svg")" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" alt="@item.Product?.name">
+                                            </div>
+                                            <!-- Name + Badges -->
+                                            <div class="min-w-0 flex-1">
+                                                <div class="flex items-center gap-2 flex-wrap">
+                                                    <div class="font-extrabold text-gray-900 text-sm leading-snug">@(item.Product?.name)</div>
+                                                    <span class="inline-flex items-center gap-1.5 px-2 py-0.5 border rounded-lg text-[9px] font-extrabold uppercase tracking-wide @(GetHandoverStatusClass(item))">
+                                                        <span class="w-1.5 h-1.5 rounded-full bg-current opacity-80"></span>
+                                                        @GetHandoverStatusLabel(item)
+                                                    </span>
+                                                </div>
+                                                <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                                                    <code class="text-[9px] text-gray-500 bg-gray-100 border border-gray-200 px-1.5 py-0.5 rounded font-mono">@(item.Product?.sku)</code>
+                                                    @if (item.request_type == "BORROW")
+                                                    {
+                                                        <span class="inline-flex items-center bg-[#eef6fd] text-[#1a6b8a] px-2 py-0.5 rounded-md text-[9px] font-extrabold border border-[#d9e6f3] uppercase tracking-wide gap-1">
+                                                            <svg class="w-2.5 h-2.5 text-[#1a6b8a]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                                                            @(item.borrow_start_date?.ToString("dd MMM") ?? "-") ΓÇö @(item.expected_return_date?.ToString("dd MMM yyyy") ?? "-")
+                                                        </span>
+                                                    }
+                                                    else if (item.request_type == "GIVEAWAY")
+                                                    {
+                                                        <span class="inline-flex items-center bg-[#eef9f0] text-[#1a7a30] px-2 py-0.5 rounded-md text-[9px] font-extrabold border border-[#b8e8c0] uppercase tracking-wide gap-1">
+                                                            <svg class="w-2.5 h-2.5 text-[#1a7a30]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+                                                            Ambil: @(item.pickup_date?.ToString("dd MMM yyyy") ?? "-")
+                                                        </span>
+                                                    }
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <!-- Row: Proof files + Status + Actions -->
+                                        <div class="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
+                                            <!-- Proof Files -->
+                                            <div class="flex-1 min-w-0">
+                                                @if (hasFiles)
+                                                {
+                                                    <div class="flex items-center gap-2 flex-wrap">
+                                                        @foreach (var file in parsedFiles.Take(5))
+                                                        {
+                                                            <div class="w-10 h-10 rounded-lg border border-[#e5e3dc] overflow-hidden bg-white shrink-0 shadow-sm hover:shadow-md transition hover:scale-105 relative group">
+                                                                @if (file.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+                                                                {
+                                                                    <a href="@($"/{file.TrimStart('/')}")" target="_blank" class="w-full h-full flex items-center justify-center bg-red-50 text-red-500">
+                                                                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+                                                                    </a>
+                                                                }
+                                                                else
+                                                                {
+                                                                    <a href="@($"/{file.TrimStart('/')}")" target="_blank" data-image-popup class="w-full h-full block">
+                                                                        <img src="@($"/{file.TrimStart('/')}")" class="w-full h-full object-cover" />
+                                                                    </a>
+                                                                }
+                                                            </div>
+                                                        }
+                                                        @if (!string.IsNullOrEmpty(item.handover_notes))
+                                                        {
+                                                            <span class="text-[10px] text-[#6b665e] italic truncate max-w-[200px] font-medium" title="@item.handover_notes">"@item.handover_notes"</span>
+                                                        }
+                                                    </div>
+                                                }
+                                                else
+                                                {
+                                                    <div class="flex items-center gap-2 text-[#8a8880]">
+                                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                                                        <span class="text-[10px] font-bold uppercase tracking-wider">Belum Ada Bukti</span>
+                                                    </div>
+                                                }
+                                                
+                                                @if (item.status == WorkflowStatuses.WaitingHandover && !string.IsNullOrEmpty(item.rejection_reason))
+                                                {
+                                                    <div class="mt-2 px-2.5 py-1.5 bg-red-50 border border-red-200 rounded-lg text-[9px] text-red-700 font-semibold leading-tight max-w-[180px]" title="@item.rejection_reason">
+                                                        <div class="font-extrabold text-[#d94040] mb-0.5 uppercase tracking-wider">Alasan Ditolak</div>
+                                                        "@item.rejection_reason"
+                                                    </div>
+                                                }
+                                            </div>
+
+                                            <!-- Actions per Item -->
+                                            <div class="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto shrink-0 mt-2 sm:mt-0 border-t sm:border-0 border-[#f0ede5] pt-3 sm:pt-0">
+                                                <!-- Qty pill -->
+                                                <div class="shrink-0 text-right bg-[#faf9f5] border border-gray-200 rounded-xl px-3 py-1.5 flex flex-row items-center gap-2 sm:flex-col sm:items-end sm:gap-0">
+                                                    <div class="text-[9px] text-[#8a8880] font-bold uppercase tracking-wider">Jumlah</div>
+                                                    <div class="text-sm font-extrabold text-gray-900 mt-0.5 sm:mt-0">@item.quantity <span class="text-[10px] font-bold text-gray-500">@(item.Product?.Unit?.name ?? "unit")</span></div>
+                                                </div>
+                                                <div class="flex items-center gap-2 shrink-0">
+                                                @if (item.status == WorkflowStatuses.WaitingHandover)
+                                                {
+                                                    <button type="button" @onclick="() => OpenApprovalHandoverModal(new List<Transaction> { item })" 
+                                                            class="px-3.5 py-2 bg-[#fffbeb] border border-[#f3d37a] hover:bg-[#fef3c7] text-[#b77900] text-[10px] font-extrabold rounded-xl transition active:scale-[0.97] select-none h-9 flex items-center gap-1.5">
+                                                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+                                                        <span>@(TransactionService.HasStoredFiles(item.handover_photo) ? "Ubah" : "Isi Bukti")</span>
+                                                    </button>
+                                                    @if (!string.IsNullOrEmpty(item.rejection_reason))
+                                                    {
+                                                        <button type="button" @onclick="() => OpenDisputedHandoverRejectModal(item.id)" 
+                                                                class="px-3.5 py-2 bg-red-600 hover:bg-red-700 text-white text-[10px] font-extrabold rounded-xl transition active:scale-[0.97] select-none h-9 flex items-center gap-1.5 shadow-sm">
+                                                            <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
+                                                            <span>Tolak Keberatan</span>
+                                                        </button>
+                                                    }
+                                                    @if (TransactionService.HasStoredFiles(item.handover_photo))
+                                                    {
+                                                        <button type="button" @onclick='() => AskConfirm(item.request_type == "GIVEAWAY" ? "Selesaikan Serah Terima" : "Kirim Serah Terima", item.request_type == "GIVEAWAY" ? "Selesaikan serah terima permintaan barang ini?" : "Kirim bukti serah terima? Status peminjaman akan langsung menjadi Disetujui.", () => SubmitApprovalHandover(new List<Transaction> { item }), "Ya, Kirim")' 
+                                                                disabled="@IsProcessing" class="px-3.5 py-2 bg-[#1a7a30] hover:bg-[#166528] text-white text-[10px] font-extrabold rounded-xl transition active:scale-[0.97] disabled:opacity-50 select-none h-9 flex items-center gap-1.5">
+                                                            <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                                            Kirim
+                                                        </button>
+                                                    }
+                                                }
+                                                else if (item.status == WorkflowStatuses.WaitingAdminHandover)
+                                                {
+                                                    <button type="button" @onclick='() => AskConfirm("Approve Serah Terima", "Setujui bukti serah terima ini?", () => ApproveHandoverItem(item.id), "Ya, Setujui")' 
+                                                            disabled="@IsProcessing" class="px-3.5 py-2 bg-[#1a1a1a] hover:bg-[#333] text-white text-[10px] font-extrabold rounded-xl transition active:scale-[0.97] select-none h-9 flex items-center gap-1.5">
+                                                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                                        Setujui
+                                                    </button>
+                                                    <button type="button" @onclick="() => OpenHandoverItemRejectModal(item.id)" 
+                                                            class="px-3.5 py-2 bg-white border border-red-200 text-red-600 hover:bg-red-50 text-[10px] font-extrabold rounded-xl transition active:scale-[0.97] select-none h-9 flex items-center gap-1.5">
+                                                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
+                                                        Tolak
+                                                    </button>
+                                                }
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                                </div>
+                    }
+                </div>
+            }
+        }
+        else if (ActiveTab == "returns" && ActiveCategory == "borrow")
+        {
+            @if (GroupedPendingReturns == null || GroupedPendingReturns.Count == 0)
+            {
+                <div class="bg-white p-12 rounded-2xl border border-[#e5e3dc] text-center shadow-sm max-w-lg mx-auto mt-6 animate-fadeIn">
+                    <svg class="w-12 h-12 text-[#d1d0cb] mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M11 15l-3-3m0 0l3-3m-3 3h8M3 12a9 9 0 1118 0 9 9 0 01-18 0z"/></svg>
+                    <p class="text-sm font-bold text-[#8a8880] tracking-wide">Tidak ada pengembalian pending saat ini.</p>
+                </div>
+            }
+            else
+            {
+                <div class="space-y-6">
+                    @foreach (var group in GroupedPendingReturns)
+                    {
+                        var firstItem = group.Value.First();
+                        var items = group.Value;
+                        var orderCode = (firstItem.request_type == "BORROW" ? "BRW" : "GWY") + "-" + firstItem.id.ToString("D3");
+
+                        <div class="bg-white rounded-2xl border border-[#e5e3dc] shadow-sm hover:shadow-md transition-all duration-300 overflow-hidden animate-fadeIn border-l-4 border-l-[#e8a000]">
+                            <!-- Group Header Card -->
+                            <div class="px-4 sm:px-6 py-4 border-b border-[#f0ede5] bg-gradient-to-r from-[#fffbf0] via-white to-white flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                                <div class="min-w-0 space-y-1">
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <span class="px-2.5 py-0.5 rounded-md bg-[#1a1a1a] text-white text-[10px] font-extrabold tracking-wider font-mono">@orderCode</span>
+                                        <h4 class="font-extrabold text-[#1a1a1a] text-base sm:text-lg">Kegiatan: @(firstItem.event_name ?? "Peminjaman Barang")</h4>
+                                        <span class="px-2.5 py-0.5 rounded-full bg-[#fff8e6] text-[#b37a00] text-[10px] font-bold border border-[#ffe099]">@items.Count Item Pengembalian</span>
+                                    </div>
+
+                                    <div class="flex items-center gap-4 text-xs text-[#6b665e] flex-wrap font-semibold pt-0.5">
+                                        <div>Pemohon: <span class="text-gray-900 font-extrabold">@(firstItem.applicant_name ?? firstItem.Requester?.name ?? "-")</span></div>
+                                        @if (firstItem.borrow_start_date.HasValue && firstItem.expected_return_date.HasValue)
+                                        {
+                                            <div class="text-[#b37a00] font-bold">
+                                                Tanggal Pinjam: @firstItem.borrow_start_date.Value.ToString("dd MMM yyyy") s/d @firstItem.expected_return_date.Value.ToString("dd MMM yyyy")
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+
+                                <!-- Group Action Buttons -->
+                                <div class="flex items-center gap-2 shrink-0 pt-2 lg:pt-0">
+                                    <button type="button" @onclick='() => AskConfirm("Approve Seluruh Pengembalian", $"Setujui seluruh pengembalian pada Order {orderCode} ({items.Count} item)? Stok akan dikembalikan ke inventaris.", () => ApproveReturnBatch(items), "Ya, Setujui Semua")' 
+                                            disabled="@IsProcessing" class="px-4 py-2 bg-[#1a1a1a] hover:bg-[#333] text-white text-xs font-extrabold rounded-xl transition active:scale-95 shadow-sm disabled:opacity-50 h-10 flex items-center justify-center gap-1.5">
+                                        <svg class="w-4 h-4 text-[#e8a000]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                        <span>Setujui Semua (@items.Count)</span>
+                                    </button>
+                                </div>
+                            </div>
+                            
+                            <!-- Items Sub-Grouped by Condition Status (BAIK, RUSAK, HILANG) -->
+                            @{
+                                var conditionSubGroups = items
+                                    .GroupBy(i => NormalizeReturnStatus(i.return_status))
+                                    .OrderBy(g => g.Key == "BAIK" ? 1 : g.Key == "RUSAK" ? 2 : 3)
+                                    .ToList();
+                            }
+
+                            <div class="divide-y divide-[#f0ede5]">
+                                @foreach (var subGroup in conditionSubGroups)
+                                {
+                                    var statusKey = subGroup.Key;
+                                    var subItems = subGroup.ToList();
+                                    var isBaik = statusKey == "BAIK";
+                                    var isRusak = statusKey == "RUSAK";
+                                    var isHilang = statusKey == "HILANG";
+
+                                    var subBadgeStyle = isBaik 
+                                        ? "bg-emerald-50 text-emerald-800 border-emerald-200" 
+                                        : isRusak 
+                                            ? "bg-amber-50 text-amber-800 border-amber-200" 
+                                            : "bg-rose-50 text-rose-800 border-rose-200";
+
+                                    var dotColor = isBaik ? "bg-emerald-500" : isRusak ? "bg-amber-500" : "bg-rose-500";
+                                    var labelText = isBaik ? "Kondisi Baik" : isRusak ? "Kondisi Rusak" : "Barang Hilang";
+
+                                    <div>
+                                        <!-- Sub-Group Header Banner -->
+                                        <div class="px-4 sm:px-6 py-2.5 bg-[#faf9f5] flex items-center justify-between gap-2 border-b border-[#f0ede5]">
+                                            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 border rounded-full text-[10px] font-extrabold uppercase tracking-wide @subBadgeStyle">
+                                                <span class="w-1.5 h-1.5 rounded-full @dotColor"></span>
+                                                @labelText (@subItems.Count Item)
+                                            </span>
+                                        </div>
+
+                                        <!-- Item Rows for this Condition -->
+                                        <div class="divide-y divide-[#f0ede5]">
+                                            @foreach (var item in subItems)
+                                            {
+                                                <div class="p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 hover:bg-[#faf9f5]/60 transition duration-150">
+                                                    <div class="flex items-start gap-3.5 min-w-0 flex-1">
+                                                        <!-- Photo Thumbnail -->
+                                                        <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-xl border border-[#e5e3dc] overflow-hidden shrink-0 bg-[#f5f4f0] flex items-center justify-center relative group cursor-pointer shadow-2xs">
+                                                            @if (!string.IsNullOrEmpty(item.return_photo) && item.return_photo != "forced-by-admin")
+                                                            {
+                                                                <a href="@ImageHelper.Resolve(item.return_photo)" target="_blank" data-image-popup class="w-full h-full block">
+                                                                    <img src="@ImageHelper.Resolve(item.return_photo)" class="w-full h-full object-cover group-hover:scale-110 transition duration-300" />
+                                                                    <div class="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition duration-200 flex items-center justify-center">
+                                                                        <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                                                                    </div>
+                                                                </a>
+                                                            }
+                                                            else
+                                                            {
+                                                                <div class="flex flex-col items-center justify-center gap-0.5">
+                                                                    <svg class="w-5 h-5 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 16l4.586-4.586a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                                                                    <span class="text-[8px] font-bold text-gray-300 uppercase tracking-wide">Foto</span>
+                                                                </div>
+                                                            }
+                                                        </div>
+
+                                                        <!-- Product Info -->
+                                                        <div class="space-y-1.5 min-w-0 flex-1">
+                                                            <div class="flex items-center gap-2 flex-wrap">
+                                                                <h5 class="text-sm font-extrabold text-gray-900 leading-snug">@item.Product?.name</h5>
+                                                                <code class="text-[9px] text-gray-400 font-mono">@(item.Product?.sku)</code>
+                                                            </div>
+
+                                                            <!-- Quantity badge -->
+                                                            <div class="flex items-center gap-2 text-xs flex-wrap">
+                                                                <span class="text-gray-500 font-medium">Dipinjam: <strong class="text-gray-900">@item.quantity @(item.Product?.Unit?.name ?? "unit")</strong></span>
+                                                                <span class="text-gray-300">ΓåÆ</span>
+                                                                <span class="font-bold @(item.pending_return_quantity < item.quantity ? "text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md" : "text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md")">
+                                                                    Kembali: @item.pending_return_quantity @(item.Product?.Unit?.name ?? "unit")
+                                                                    @if (item.pending_return_quantity < item.quantity)
+                                                                    {
+                                                                        <span class="text-[8px] font-black text-amber-600 uppercase ml-1">ΓÜá Kurang</span>
+                                                                    }
+                                                                </span>
+                                                            </div>
+
+                                                            @if (!string.IsNullOrEmpty(item.return_reason))
+                                                            {
+                                                                <div class="p-2.5 bg-[#faf9f5] border border-[#ebe9e0] rounded-lg text-xs text-[#5a5855] italic">
+                                                                    "catatan: @item.return_reason"
+                                                                </div>
+                                                            }
+                                                        </div>
+                                                    </div>
+
+                                                    <!-- Item Actions (Per-Item Approve / Reject) -->
+                                                    <div class="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                                                        <button type="button" @onclick='() => AskConfirm("Approve Pengembalian Item", $"Setujui pengembalian {item.Product?.name}?", () => ApproveReturn(item.id), "Ya, Setujui")' 
+                                                                disabled="@IsProcessing" class="px-3.5 py-1.5 bg-[#faf9f5] hover:bg-[#1a1a1a] text-[#1a1a1a] hover:text-white border border-[#e5e3dc] hover:border-[#1a1a1a] text-xs font-bold rounded-xl transition active:scale-95 shadow-2xs">
+                                                            Setujui Barang
+                                                        </button>
+                                                        <button type="button" @onclick="() => OpenRejectModal(item.id, true)" 
+                                                                class="px-3.5 py-1.5 bg-white border border-red-200 text-red-600 hover:bg-red-50 text-xs font-bold rounded-xl transition active:scale-95">
+                                                            Tolak
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        }
+        else if (ActiveTab == "documentations" && ActiveCategory == "giveaway")
+        {
+            @if (GroupedDocumentations == null || GroupedDocumentations.Count == 0)
+            {
+                <div class="bg-white p-12 rounded-2xl border border-[#e5e3dc] text-center shadow-sm max-w-lg mx-auto mt-6 animate-fadeIn">
+                    <svg class="w-12 h-12 text-[#d1d0cb] mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                    <p class="text-sm font-bold text-[#8a8880] tracking-wide">Tidak ada pengajuan dokumentasi giveaway saat ini.</p>
+                </div>
+            }
+            else
+            {
+                <div class="space-y-6">
+                    @foreach (var group in GroupedDocumentations)
+                    {
+                        var firstItem = group.Value.First();
+                        
+                        <div class="bg-white rounded-2xl border @GetEventThinBorderColorClass(firstItem.event_name) shadow-sm overflow-hidden animate-fadeIn border-l-4 @GetEventColorClass(firstItem.event_name, true)">
+                            <!-- Group Header Card -->
+                            <div class="px-3 sm:px-5 py-3 sm:py-5 border-b border-[#f0ede5] flex flex-col lg:flex-row lg:items-center justify-between bg-gradient-to-r @GetEventColorClass(firstItem.event_name, false) to-white gap-2 sm:gap-4">
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <h4 class="font-extrabold text-[#1a1a1a] text-sm sm:text-lg">Kegiatan: @(firstItem.event_name ?? "-")</h4>
+                                        <span class="px-2 py-0.5 rounded-full bg-[#eef9f0] text-[#1a7a30] text-[9px] sm:text-[10px] font-bold border border-[#b8e8c0]">@group.Value.Count Barang</span>
+                                    </div>
+                                    <div class="text-[10px] sm:text-xs text-[#6b665e] mt-1 sm:mt-1.5 font-semibold">
+                                        Pemohon: <span class="text-gray-900 font-extrabold">@(firstItem.applicant_name ?? firstItem.Requester?.name)</span>
+                                    </div>
+                                    <div class="mt-2 sm:mt-2.5">
+                                        <span class="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 rounded-lg sm:rounded-xl text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider border border-[#b8e8c0] bg-[#eef9f0] text-[#1a7a30]">
+                                            <span class="w-1.5 h-1.5 rounded-full bg-[#1a7a30] animate-pulse"></span>
+                                            Menunggu Persetujuan Dokumentasi
+                                        </span>
+                                    </div>
+                                </div>
+                                
+                                <!-- Group Level Buttons -->
+                                <div class="flex gap-2 shrink-0 w-full lg:w-auto mt-2 lg:mt-0">
+                                    <button type="button" @onclick='() => AskConfirm("Approve Dokumentasi", "Setujui seluruh dokumentasi giveaway pada event ini?", () => ApproveDocumentationBatch(group.Key), "Ya, Setujui")' 
+                                            disabled="@IsProcessing" class="flex-1 lg:flex-none px-2 sm:px-4 py-2 sm:py-2.5 bg-[#1a7a30] hover:bg-[#166528] text-white border border-[#1a7a30] text-[10px] sm:text-xs font-extrabold rounded-lg sm:rounded-xl shadow-sm transition active:scale-[0.98] select-none h-9 sm:h-11 flex items-center justify-center">
+                                        Setujui
+                                    </button>
+                                    <button type="button" @onclick="() => OpenDocumentationRejectModal(group.Key)" 
+                                            class="flex-1 lg:flex-none px-2 sm:px-4 py-2 sm:py-2.5 bg-white border border-red-200 text-red-600 hover:bg-red-50 text-[10px] sm:text-xs font-extrabold rounded-lg sm:rounded-xl transition active:scale-[0.98] select-none h-9 sm:h-11 flex items-center justify-center">
+                                        Tolak
+                                    </button>
+                                </div>
+                            </div>
+                            
+                            <!-- Inner Item Stack -->
+                            <div class="divide-y divide-[#f0ede5]">
+                                @foreach (var item in group.Value)
+                                {
+                                    var parsedFiles = TransactionService.ParseStoredFiles(item.documentation_photo);
+                                    var hasFiles = parsedFiles.Any();
+                                    
+                                    <div class="p-3 sm:p-5 hover:bg-gray-50/40 transition-colors duration-200">
+                                        <!-- Row: Product + Meta -->
+                                        <div class="flex items-start gap-2.5 sm:gap-3.5 mb-2.5 sm:mb-3.5">
+                                            <!-- Product Thumbnail -->
+                                            <div class="w-10 h-10 sm:w-13 sm:h-13 rounded-lg sm:rounded-xl border border-gray-200 overflow-hidden shrink-0 bg-white shadow-sm flex items-center justify-center relative group cursor-pointer" data-image-popup="@ImageHelper.ResolveProduct(item.Product, "/img/logo.svg")">
+                                                <img src="@ImageHelper.ResolveProduct(item.Product, "/img/logo.svg")" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" alt="@item.Product?.name">
+                                            </div>
+                                            <!-- Name + Badges -->
+                                            <div class="min-w-0 flex-1">
+                                                <div class="font-extrabold text-gray-900 text-sm leading-snug">@(item.Product?.name)</div>
+                                                <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                                                    <code class="text-[9px] text-gray-500 bg-gray-100 border border-gray-200 px-1.5 py-0.5 rounded font-mono">@(item.Product?.sku)</code>
+                                                    <span class="inline-flex items-center bg-[#eef9f0] text-[#1a7a30] px-2 py-0.5 rounded-md text-[9px] font-extrabold border border-[#b8e8c0] uppercase tracking-wide gap-1">
+                                                        <svg class="w-2.5 h-2.5 text-[#1a7a30]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+                                                        Ambil: @(item.pickup_date?.ToString("dd MMM yyyy") ?? "-")
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <!-- Row: Proof files + Notes + Actions -->
+                                        <div class="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
+                                            <!-- Documentation Files -->
+                                            <div class="flex-1 min-w-0">
+                                                @if (hasFiles)
+                                                {
+                                                    <div class="flex items-center gap-2 flex-wrap">
+                                                        @foreach (var file in parsedFiles.Take(5))
+                                                        {
+                                                            <div class="w-10 h-10 rounded-lg border border-[#e5e3dc] overflow-hidden bg-white shrink-0 shadow-sm hover:shadow-md transition hover:scale-105 relative group">
+                                                                @if (file.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+                                                                {
+                                                                    <a href="@($"/{file.TrimStart('/')}")" target="_blank" class="w-full h-full flex items-center justify-center bg-red-50 text-red-500">
+                                                                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+                                                                    </a>
+                                                                }
+                                                                else
+                                                                {
+                                                                    <a href="@($"/{file.TrimStart('/')}")" target="_blank" data-image-popup class="w-full h-full block">
+                                                                        <img src="@($"/{file.TrimStart('/')}")" class="w-full h-full object-cover" />
+                                                                    </a>
+                                                                }
+                                                            </div>
+                                                        }
+                                                        @if (!string.IsNullOrEmpty(item.documentation_notes))
+                                                        {
+                                                            <span class="text-[10px] text-[#6b665e] italic truncate max-w-[200px] font-medium" title="@item.documentation_notes">"@item.documentation_notes"</span>
+                                                        }
+                                                    </div>
+                                                }
+                                                else
+                                                {
+                                                    <div class="flex items-center gap-2 text-[#8a8880]">
+                                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                                                        <span class="text-[10px] font-bold uppercase tracking-wider">Belum Ada Dokumentasi</span>
+                                                    </div>
+                                                }
+                                            </div>
+
+                                            <!-- Actions per Item -->
+                                            <div class="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto shrink-0 mt-2 sm:mt-0 border-t sm:border-0 border-[#f0ede5] pt-3 sm:pt-0">
+                                                <!-- Qty pill -->
+                                                <div class="shrink-0 text-right bg-[#faf9f5] border border-gray-200 rounded-xl px-3 py-1.5 flex flex-row items-center gap-2 sm:flex-col sm:items-end sm:gap-0">
+                                                    <div class="text-[9px] text-[#8a8880] font-bold uppercase tracking-wider">Jumlah</div>
+                                                    <div class="text-sm font-extrabold text-gray-900 mt-0.5 sm:mt-0">@item.quantity <span class="text-[10px] font-bold text-gray-500">@(item.Product?.Unit?.name ?? "unit")</span></div>
+                                                </div>
+                                                <div class="flex items-center gap-2 shrink-0">
+                                                <button type="button" @onclick='() => AskConfirm("Approve Dokumentasi Item", "Setujui dokumentasi untuk item ini?", () => ApproveDocumentationItem(item.id), "Ya, Setujui")' 
+                                                        disabled="@IsProcessing" class="px-3.5 py-2 bg-[#1a1a1a] hover:bg-[#333] text-white text-[10px] font-extrabold rounded-xl transition active:scale-[0.97] select-none h-9 flex items-center gap-1.5">
+                                                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                                    Setujui
+                                                </button>
+                                                <button type="button" @onclick="() => OpenDocumentationItemRejectModal(item.id)" 
+                                                        class="px-3.5 py-2 bg-white border border-red-200 text-red-600 hover:bg-red-50 text-[10px] font-extrabold rounded-xl transition active:scale-[0.97] select-none h-9 flex items-center gap-1.5">
+                                                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
+                                                    Tolak
+                                                </button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        }
+        else if (ActiveTab == "profiles" && ActiveCategory == "profile")
+        {
+            @if (PendingProfileRequests == null || PendingProfileRequests.Count == 0)
+            {
+                <div class="bg-white p-12 rounded-2xl border border-[#e5e3dc] text-center shadow-sm max-w-lg mx-auto mt-6 animate-fadeIn">
+                    <svg class="w-12 h-12 text-[#d1d0cb] mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+                    <p class="text-sm font-bold text-[#8a8880] tracking-wide">Tidak ada pengajuan pembaruan profil saat ini.</p>
+                </div>
+            }
+            else
+            {
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 animate-fadeIn">
+                    @foreach (var pr in PendingProfileRequests)
+                    {
+                        <div class="bg-white border border-[#e5e3dc] rounded-2xl p-5 shadow-sm hover:shadow-md transition-all duration-300 flex flex-col justify-between">
+                            <div>
+                                <!-- User Avatar and Header -->
+                                <div class="flex items-center gap-3.5 mb-4">
+                                    <div class="w-11 h-11 rounded-full bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-sm font-black text-amber-600 shrink-0 uppercase">
+                                        @pr.User?.name?.Substring(0, Math.Min(2, pr.User?.name?.Length ?? 0)).ToUpper()
+                                    </div>
+                                    <div class="min-w-0">
+                                        <h4 class="text-sm sm:text-base font-extrabold text-gray-900 truncate">@pr.User?.name</h4>
+                                        <p class="text-[10px] text-[#8a8880] font-bold uppercase tracking-wider mt-0.5">@pr.created_at?.ToString("dd MMM yyyy")</p>
+                                    </div>
+                                </div>
+                                
+                                <!-- Metadata grid -->
+                                <div class="space-y-3 mb-5 p-4 bg-[#faf9f5] border border-gray-150 rounded-xl">
+                                    <div>
+                                        <div class="text-[9px] text-[#8a8880] uppercase font-bold tracking-wider">Usulan NRP</div>
+                                        <div class="text-xs font-extrabold text-gray-900 mt-0.5">@pr.nrp</div>
+                                    </div>
+                                    <div class="border-t border-gray-200/50 pt-2.5">
+                                        <div class="text-[9px] text-[#8a8880] uppercase font-bold tracking-wider">Usulan Divisi</div>
+                                        <div class="text-xs font-extrabold text-gray-900 mt-0.5">@pr.Division?.name</div>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <!-- Action Buttons -->
+                            <div class="flex gap-2.5 pt-3 border-t border-[#f0ede5] h-11">
+                                <button @onclick='() => AskConfirm("Approve Perubahan Profil", "Setujui perubahan data profil ini? Data user akan diperbarui di database.", () => ApproveProfileRequest(pr.id), "Ya, Setujui")' 
+                                        class="flex-1 bg-gray-900 hover:bg-gray-800 text-white text-xs font-extrabold rounded-xl transition active:scale-[0.98] select-none h-full flex items-center justify-center">
+                                    Setujui
+                                </button>
+                                <button @onclick='() => AskConfirm("Tolak Perubahan Profil", "Tolak permintaan perubahan profil ini?", () => RejectProfileRequest(pr.id), "Ya, Tolak")' 
+                                        class="flex-1 bg-white border border-red-200 text-red-600 hover:bg-red-50 text-xs font-extrabold rounded-xl transition active:scale-[0.98] select-none h-full flex items-center justify-center">
+                                    Tolak
+                                </button>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        }
+    </div>
+</div>
+
+@if (ShowBatchConfirmModal)
+{
+    <div class="relative z-[200] animate-fadeIn" aria-labelledby="modal-title" role="dialog" aria-modal="true">
+        <!-- Backdrop -->
+        <div class="fixed inset-0 bg-black/45 backdrop-blur-sm transition-opacity"></div>
+        
+        <!-- Wrapper -->
+        <div class="fixed inset-0 z-[200] overflow-y-auto flex items-end justify-center sm:items-center p-0 sm:p-4 text-center">
+            <!-- Sheet/Modal Container -->
+            <div class="relative transform overflow-hidden rounded-t-3xl sm:rounded-2xl bg-white text-left shadow-2xl transition-all w-full sm:max-w-lg border border-gray-100 pb-[calc(20px+env(safe-area-inset-bottom))] sm:pb-0">
+                <!-- Drag handle (Mobile) -->
+                <div class="w-12 h-1.5 bg-gray-300 rounded-full mx-auto my-3 sm:hidden shrink-0"></div>
+                
+                <div class="bg-white px-5 pb-5 pt-2 sm:p-6 sm:pb-4">
+                    <div class="sm:flex sm:items-start">
+                        <div class="mx-auto flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full bg-amber-50 sm:mx-0 sm:h-10 sm:w-10">
+                            <svg class="h-6 w-6 text-amber-600" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                            </svg>
+                        </div>
+                        <div class="mt-3 text-center sm:ml-4 sm:mt-0 sm:text-left">
+                            <h3 class="text-base font-extrabold leading-6 text-gray-900" id="modal-title">Kirim Keputusan Persetujuan</h3>
+                            <div class="mt-2">
+                                <p class="text-sm text-gray-500 font-medium">Apakah Anda yakin ingin mengirimkan @(string.IsNullOrEmpty(GroupToProcess) ? Decisions.Count : (GroupedApprovals?.GetValueOrDefault(GroupToProcess)?.Count(i => Decisions.ContainsKey(i.id)) ?? 0)) keputusan? Setelah dikirimkan, keputusan ini bersifat final dan item terkait akan dipindahkan dari daftar.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="bg-gray-50 px-5 py-4 sm:px-6 flex flex-col sm:flex-row-reverse gap-2 border-t border-gray-155">
+                    <button type="button" @onclick="ProcessBatch" class="w-full sm:w-auto inline-flex justify-center rounded-xl bg-[#e8a000] px-4 py-2.5 text-xs font-extrabold text-[#1a1a1a] shadow-sm hover:bg-[#d49300] transition h-11 items-center">Kirim Sekarang</button>
+                    <button type="button" @onclick="() => ShowBatchConfirmModal = false" class="w-full sm:w-auto inline-flex justify-center rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-gray-700 border border-gray-300 hover:bg-gray-50 transition h-11 items-center">Batal</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (ShowApprovalHandoverModal)
+{
+    <div class="fixed inset-0 z-[200] flex items-end justify-center sm:items-center p-0 sm:p-4 bg-black/50 backdrop-blur-sm animate-fadeIn" @onclick="CloseApprovalHandoverModal">
+        <div class="bg-white rounded-t-3xl sm:rounded-2xl w-full sm:max-w-2xl shadow-2xl overflow-hidden border border-[#e5e3dc] flex flex-col max-h-[85vh] sm:max-h-[90vh] pb-[calc(20px+env(safe-area-inset-bottom))] sm:pb-0" @onclick:stopPropagation="true">
+            <!-- Drag handle (Mobile) -->
+            <div class="w-12 h-1.5 bg-gray-300 rounded-full mx-auto my-3 sm:hidden shrink-0"></div>
+
+            <div class="px-5 py-4 border-b border-[#e5e3dc] bg-[#faf9f5] flex items-center justify-between gap-4 shrink-0">
+                <div>
+                    <h3 class="text-lg sm:text-xl font-extrabold text-[#1a1a1a]">Formulir Bukti Serah Terima</h3>
+                    <p class="text-xs text-[#6b665e] font-medium">Isi detail berita acara serah terima untuk menyelesaikan alur.</p>
+                </div>
+                <button type="button" @onclick="CloseApprovalHandoverModal" class="w-8 h-8 rounded-lg bg-gray-100 flex items-center justify-center text-[#8a8880] hover:text-[#1a1a1a] transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            
+            <div class="p-5 space-y-5 overflow-y-auto">
+                @if (ApprovalHandoverItems.Count > 0)
+                {
+                    var firstPending = ApprovalHandoverItems.First();
+                    <div class="rounded-xl border border-[#e5e3dc] bg-[#faf9f5] p-4">
+                        <div class="text-[0.65rem] font-bold uppercase tracking-[0.16em] text-[#8a8880] mb-3">Ringkasan Kegiatan</div>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                            <div>
+                                <div class="text-[#8a8880] font-semibold">Pemohon</div>
+                                <div class="text-[#1a1a1a] font-extrabold">@(firstPending.applicant_name ?? firstPending.Requester?.name ?? "-")</div>
+                            </div>
+                            <div>
+                                <div class="text-[#8a8880] font-semibold">Kegiatan</div>
+                                <div class="text-[#1a1a1a] font-extrabold">@(firstPending.event_name ?? "-")</div>
+                            </div>
+                            <div>
+                                <div class="text-[#8a8880] font-semibold">Jumlah Barang</div>
+                                <div class="text-[#1a1a1a] font-extrabold">@ApprovalHandoverItems.Count barang</div>
+                            </div>
+                        </div>
+                        <div class="mt-4 flex flex-wrap gap-1.5">
+                            @foreach (var item in ApprovalHandoverItems)
+                            {
+                                <div class="px-2.5 py-1.5 rounded-lg border border-[#e5e3dc] bg-white text-[11px] font-semibold text-[#1a1a1a]">
+                                    @(item.Product?.name ?? item.Product?.sku ?? $"Barang #{item.id}") - @item.quantity @(item.Product?.Unit?.name ?? "unit")
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+
+                <div>
+                    <label class="block text-[0.72rem] font-bold tracking-[0.14em] uppercase text-[#8a8880] mb-2">Unggah File Foto / PDF</label>
+                    
+                    <!-- Existing & New Files Combined -->
+                    @if (ApprovalHandoverExistingFiles.Any() || ApprovalHandoverFiles.Any())
+                    {
+                        <div class="mb-3.5 space-y-1.5 bg-[#faf9f5] border border-[#e5e3dc] p-3 rounded-xl">
+                            <label class="block text-[9px] font-extrabold tracking-wider uppercase text-gray-500">File Bukti Terunggah:</label>
+                            <div class="flex flex-wrap gap-2">
+                                <!-- Existing database files -->
+                                @foreach (var file in ApprovalHandoverExistingFiles)
+                                {
+                                    var fileName = file.Split('/').Last();
+                                    <div class="px-2.5 py-1.5 rounded-lg border border-[#e5e3dc] bg-white text-[11px] font-semibold text-[#1a1a1a] flex items-center gap-1.5 shadow-sm">
+                                        @if (file.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            <a href="@($"/{file.TrimStart('/')}")" target="_blank" class="flex items-center gap-1.5 text-red-600 hover:text-red-800 transition">
+                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                                                <span class="truncate max-w-[120px]" title="@fileName">@fileName</span>
+                                            </a>
+                                        }
+                                        else
+                                        {
+                                            <a href="@($"/{file.TrimStart('/')}")" target="_blank" data-image-popup class="flex items-center gap-1.5 text-[#1a6b8a] hover:text-[#14526b] transition">
+                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                                                <span class="truncate max-w-[120px]" title="@fileName">@fileName</span>
+                                            </a>
+                                        }
+                                        <button type="button" @onclick="() => RemoveExistingHandoverFile(file)" class="text-red-500 hover:text-red-700 hover:bg-red-50 p-1 rounded-lg transition" title="Hapus file ini">
+                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                                        </button>
+                                    </div>
+                                }
+
+                                <!-- Newly added browser files -->
+                                @foreach (var file in ApprovalHandoverFiles)
+                                {
+                                    var hasPreview = ApprovalHandoverNewFilePreviews.TryGetValue(file, out var previewUrl);
+                                    <div class="px-2.5 py-1.5 rounded-lg border border-dashed border-[#e8a000] bg-white text-[11px] font-semibold text-[#1a1a1a] flex items-center gap-1.5 shadow-sm">
+                                        @if (file.ContentType.Contains("pdf", StringComparison.OrdinalIgnoreCase) || file.Name.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            @if (hasPreview)
+                                            {
+                                                <a href="@previewUrl" target="_blank" class="flex items-center gap-1.5 text-red-500 hover:text-red-700 transition font-extrabold">
+                                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                                                    <span class="truncate max-w-[120px]" title="@file.Name">@file.Name</span>
+                                                    <span class="text-[9px] text-[#8a8880] font-normal">(@((file.Size / 1024.0 / 1024.0).ToString("0.#")) MB)</span>
+                                                </a>
+                                            }
+                                            else
+                                            {
+                                                <div class="flex items-center gap-1.5 text-red-500">
+                                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                                                    <span class="truncate max-w-[120px]" title="@file.Name">@file.Name</span>
+                                                    <span class="text-[9px] text-[#8a8880] font-normal">(@((file.Size / 1024.0 / 1024.0).ToString("0.#")) MB)</span>
+                                                </div>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            @if (hasPreview)
+                                            {
+                                                <a href="@previewUrl" target="_blank" data-image-popup class="flex items-center gap-1.5 text-[#e8a000] hover:text-[#d49300] transition font-extrabold">
+                                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                                                    <span class="truncate max-w-[120px]" title="@file.Name">@file.Name</span>
+                                                    <span class="text-[9px] text-[#8a8880] font-normal">(@((file.Size / 1024.0 / 1024.0).ToString("0.#")) MB)</span>
+                                                </a>
+                                            }
+                                            else
+                                            {
+                                                <div class="flex items-center gap-1.5 text-[#e8a000]">
+                                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                                                    <span class="truncate max-w-[120px]" title="@file.Name">@file.Name</span>
+                                                    <span class="text-[9px] text-[#8a8880] font-normal">(@((file.Size / 1024.0 / 1024.0).ToString("0.#")) MB)</span>
+                                                </div>
+                                            }
+                                        }
+                                        <button type="button" @onclick="() => RemoveNewHandoverFile(file)" class="text-red-500 hover:text-red-700 hover:bg-red-50 p-1 rounded-lg transition" title="Batal unggah file ini">
+                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                                        </button>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+
+                    <InputFile OnChange="HandleApprovalHandoverFileSelected" multiple accept="image/jpg,image/jpeg,image/png,image/webp,application/pdf" class="block w-full text-xs text-gray-500 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-extrabold file:bg-[#f5f4f0] file:text-[#1a1a1a] hover:file:bg-[#e5e3dc] transition cursor-pointer border border-[#e5e3dc] rounded-xl bg-white" />
+                    <p class="text-[10px] text-gray-500 mt-1.5">Format: JPG, PNG, WEBP, PDF. Maksimal 5 file, maks 4MB per file.</p>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-[0.72rem] font-bold tracking-[0.14em] uppercase text-[#8a8880] mb-2">Nama Penerima</label>
+                        <input type="text" @bind="ApprovalHandoverRecipientName" class="w-full p-3 text-sm bg-white border border-[#e5e3dc] rounded-xl focus:border-[#e8a000] focus:ring-1 focus:ring-[#e8a000] outline-none transition-shadow" />
+                    </div>
+                    <div>
+                        <label class="block text-[0.72rem] font-bold tracking-[0.14em] uppercase text-[#8a8880] mb-2">Waktu Serah Terima</label>
+                        <input type="datetime-local" @bind="ApprovalHandoverTimestampInput" class="w-full p-3 text-sm bg-white border border-[#e5e3dc] rounded-xl focus:border-[#e8a000] focus:ring-1 focus:ring-[#e8a000] outline-none transition-shadow" />
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-[0.72rem] font-bold tracking-[0.14em] uppercase text-[#8a8880] mb-2">Catatan Tambahan</label>
+                    <textarea @bind="ApprovalHandoverNotes" rows="3" class="w-full p-3 text-sm bg-white border border-[#e5e3dc] rounded-xl focus:border-[#e8a000] focus:ring-1 focus:ring-[#e8a000] outline-none transition-shadow" placeholder="Catatan lokasi atau detail penyerahan..."></textarea>
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(HandoverDraftError))
+                {
+                    <div class="rounded-xl border border-[#f8c0c0] bg-[#fef0f0] px-4 py-3 text-sm font-semibold text-[#d94040]">@HandoverDraftError</div>
+                }
+            </div>
+            
+            <div class="px-5 py-4 border-t border-[#e5e3dc] bg-[#faf9f5] flex flex-col sm:flex-row-reverse gap-2.5 shrink-0">
+                <button type="button" @onclick="SubmitApprovalHandoverDraft" disabled="@IsProcessing" class="w-full sm:w-auto px-5 py-3 bg-[#e8a000] hover:bg-[#d49300] text-[#1a1a1a] text-sm font-extrabold rounded-xl transition disabled:opacity-50 select-none">
+                    Simpan Draf
+                </button>
+                <button type="button" @onclick="CloseApprovalHandoverModal" class="w-full sm:w-auto px-5 py-3 bg-white border border-[#e5e3dc] hover:bg-[#f0ede5] text-[#3a3835] text-sm font-bold rounded-xl transition select-none">
+                    Batal
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (ShowApproveAllModal && ApproveAllItems != null)
+{
+    <div class="relative z-[200] animate-fadeIn" role="dialog" aria-modal="true">
+        <!-- Backdrop -->
+        <div class="fixed inset-0 bg-black/45 backdrop-blur-sm transition-opacity"></div>
+        
+        <!-- Wrapper -->
+        <div class="fixed inset-0 z-[200] overflow-y-auto flex items-end justify-center sm:items-center p-0 sm:p-4 text-center">
+            <!-- Sheet/Modal Container -->
+            <div class="relative transform overflow-hidden rounded-t-3xl sm:rounded-2xl bg-white text-left shadow-xl transition-all w-full sm:max-w-lg border border-gray-100 pb-[calc(20px+env(safe-area-inset-bottom))] sm:pb-0">
+                <!-- Drag handle -->
+                <div class="w-12 h-1.5 bg-gray-300 rounded-full mx-auto my-3 sm:hidden shrink-0"></div>
+                
+                <div class="bg-white px-5 pb-5 pt-2 sm:p-6 sm:pb-4">
+                    <div class="sm:flex sm:items-start">
+                        <div class="mx-auto flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full bg-amber-50 sm:mx-0 sm:h-10 sm:w-10">
+                            <svg class="h-6 w-6 text-amber-600" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                            </svg>
+                        </div>
+                        <div class="mt-3 text-center sm:ml-4 sm:mt-0 sm:text-left">
+                            <h3 class="text-base font-extrabold leading-6 text-gray-900">Setujui Semua Barang?</h3>
+                            <div class="mt-2">
+                                <p class="text-sm text-gray-500 font-medium">Anda akan menyetujui seluruh <strong class="text-gray-950 font-extrabold">@ApproveAllItems.Count barang</strong> dalam pengajuan ini secara massal. Keputusan ini akan langsung dikirim dan disimpan.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="bg-gray-50 px-5 py-4 sm:px-6 flex flex-col sm:flex-row-reverse gap-2 border-t border-gray-150">
+                    <button type="button" @onclick="ConfirmApproveAll" disabled="@IsProcessing" class="w-full sm:w-auto inline-flex justify-center rounded-xl bg-[#e8a000] px-4 py-2.5 text-xs font-extrabold text-[#1a1a1a] shadow-sm hover:bg-[#d49300] transition disabled:opacity-50 h-11 items-center">Ya, Setujui Semua</button>
+                    <button type="button" @onclick="() => { ShowApproveAllModal = false; ApproveAllItems = null; }" class="w-full sm:w-auto inline-flex justify-center rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-gray-700 border border-gray-300 hover:bg-gray-50 transition h-11 items-center">Batal</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (ShowHandoverRejectModal)
+{
+    <div class="relative z-[200] animate-fadeIn" aria-labelledby="modal-title" role="dialog" aria-modal="true">
+        <!-- Backdrop -->
+        <div class="fixed inset-0 bg-black/45 backdrop-blur-sm transition-opacity"></div>
+        
+        <!-- Wrapper -->
+        <div class="fixed inset-0 z-[200] overflow-y-auto flex items-end justify-center sm:items-center p-0 sm:p-4 text-center">
+            <!-- Sheet/Modal Container -->
+            <div class="relative transform overflow-hidden rounded-t-3xl sm:rounded-2xl bg-white text-left shadow-xl transition-all w-full sm:max-w-lg border border-gray-100 pb-[calc(20px+env(safe-area-inset-bottom))] sm:pb-0">
+                <!-- Drag handle -->
+                <div class="w-12 h-1.5 bg-gray-300 rounded-full mx-auto my-3 sm:hidden shrink-0"></div>
+                
+                <div class="bg-white px-5 pb-5 pt-2 sm:p-6 sm:pb-4">
+                    <div class="sm:flex sm:items-start">
+                        <div class="mx-auto flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full bg-red-50 sm:mx-0 sm:h-10 sm:w-10">
+                            <svg class="h-6 w-6 text-red-600" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                            </svg>
+                        </div>
+                        <div class="mt-3 text-center sm:ml-4 sm:mt-0 sm:text-left w-full">
+                            <h3 class="text-base font-extrabold leading-6 text-gray-900">@(IsRejectingDocumentation ? "Tolak Dokumentasi Permintaan Barang" : IsRejectingDisputedHandover ? "Tolak Keberatan Pemohon" : "Tolak Bukti Serah Terima")</h3>
+                            <div class="mt-2">
+                                <p class="text-sm text-[#8a8880] mb-3.5 font-medium">
+                                    @(IsRejectingDocumentation 
+                                        ? "Berikan alasan penolakan dokumentasi giveaway ini agar pemohon dapat mengetahuinya dan melakukan unggah ulang foto dokumentasi." 
+                                        : IsRejectingDisputedHandover
+                                            ? "Tolak laporan keberatan user ini. Transaksi akan dikembalikan ke status menunggu konfirmasi penerimaan dan sisa waktu 24 jam akan dimulai kembali."
+                                            : "Berikan alasan penolakan bukti ini agar pemohon dapat mengetahuinya dan melakukan unggah ulang bukti.")
+                                </p>
+                                <textarea @bind="HandoverRejectReason" @bind:event="oninput" @onkeypress="() => HandoverRejectionError = false" class="w-full rounded-xl border p-3.5 text-sm outline-none transition-all @(HandoverRejectionError ? "border-red-500 focus:ring-1 focus:ring-red-500" : "border-gray-200 focus:border-red-500 focus:ring-1 focus:ring-red-500")" rows="3" placeholder="Masukkan alasan penolakan..."></textarea>
+                                @if (HandoverRejectionError)
+                                {
+                                    <p class="mt-1 text-xs text-red-600 font-bold">Alasan penolakan wajib diisi.</p>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="bg-gray-50 px-5 py-4 sm:px-6 flex flex-col sm:flex-row-reverse gap-2 border-t border-gray-150">
+                    <button type="button" @onclick="ConfirmHandoverReject" class="w-full sm:w-auto inline-flex justify-center rounded-xl bg-red-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-sm hover:bg-red-500 transition h-11 items-center">
+                        @(IsRejectingDisputedHandover ? "Tolak Keberatan" : "Tolak Bukti")
+                    </button>
+                    <button type="button" @onclick="CloseHandoverRejectModal" class="w-full sm:w-auto inline-flex justify-center rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-gray-700 border border-gray-300 hover:bg-gray-50 transition h-11 items-center">Batal</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (ShowRejectModal)
+{
+    <div class="relative z-[200] animate-fadeIn" aria-labelledby="modal-title" role="dialog" aria-modal="true">
+        <!-- Backdrop -->
+        <div class="fixed inset-0 bg-black/50 backdrop-blur-sm transition-opacity"></div>
+        
+        <!-- Wrapper -->
+        <div class="fixed inset-0 z-[200] overflow-y-auto flex items-end justify-center sm:items-center p-0 sm:p-4 text-center">
+            <!-- Sheet/Modal Container -->
+            <div class="relative transform overflow-hidden rounded-t-3xl sm:rounded-2xl bg-white text-left shadow-2xl transition-all w-full sm:max-w-xl border border-[#e5e3dc] pb-[calc(20px+env(safe-area-inset-bottom))] sm:pb-0">
+                <!-- Drag handle -->
+                <div class="w-12 h-1.5 bg-gray-300 rounded-full mx-auto my-3 sm:hidden shrink-0"></div>
+
+                <div class="bg-[#faf9f5] px-5 py-4 border-b border-[#e5e3dc] flex items-center justify-between gap-4 shrink-0">
+                    <div class="flex items-center gap-3">
+                        <div class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-[#fef0f0]">
+                            <svg class="h-5.5 w-5.5 text-[#d94040]" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                            </svg>
+                        </div>
+                        <div>
+                            <h3 class="text-base sm:text-lg font-extrabold text-[#1a1a1a] leading-tight" id="modal-title">@(IsRejectingReturn ? "Tolak Pengembalian" : "Tolak / Minta Revisi Item")</h3>
+                            <p class="text-xs text-[#6b665e] font-medium mt-0.5">Berikan alasan catatan untuk pemohon sebelum memproses keputusan.</p>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="p-5 space-y-4 max-h-[60vh] overflow-y-auto bg-white">
+                    @if (!IsRejectingReturn && RejectItemId > 0)
+                    {
+                        var rejectItem = GetApprovalItemById(RejectItemId);
+                        if (rejectItem != null)
+                        {
+                            <div class="rounded-xl border border-[#e5e3dc] bg-[#faf9f5] p-3.5 flex items-center justify-between gap-3 text-xs font-semibold">
+                                <div class="min-w-0">
+                                    <div class="text-[#8a8880] text-[10px] font-bold uppercase tracking-wider">Barang Diproses</div>
+                                    <div class="font-extrabold text-gray-900 truncate mt-0.5">@rejectItem.Product?.name</div>
+                                    <code class="text-[9px] font-mono text-gray-500 mt-0.5 block">SKU: @(rejectItem.Product?.sku ?? "-")</code>
+                                </div>
+                                <div class="text-right shrink-0 bg-white border border-[#e5e3dc] px-2.5 py-1.5 rounded-lg">
+                                    <div class="text-[9px] text-[#8a8880] font-bold uppercase tracking-wider">Jumlah Diajukan</div>
+                                    <div class="font-extrabold text-gray-900">@rejectItem.quantity @(rejectItem.Product?.Unit?.name ?? "unit")</div>
+                                </div>
+                            </div>
+                        }
+                    }
+
+                    <div>
+                        <label class="block text-[0.72rem] font-bold tracking-[0.14em] uppercase text-[#8a8880] mb-2">Catatan Penolakan / Revisi</label>
+                        <textarea @bind="RejectReason" @bind:event="oninput" @onkeypress="() => RejectionError = false" class="w-full rounded-xl border bg-white p-3.5 text-xs sm:text-sm text-[#1a1a1a] shadow-sm outline-none transition-all @(RejectionError ? "border-[#d94040] focus:ring-1 focus:ring-[#d94040]" : "border-[#e5e3dc] focus:border-[#e8a000] focus:ring-1 focus:ring-[#e8a000]")" rows="3" placeholder="Tuliskan catatan detail penolakan/revisi disini..."></textarea>
+                        @if (RejectionError)
+                        {
+                            <p class="mt-1.5 text-xs font-bold text-[#d94040]">Catatan wajib diisi sebelum melanjutkan.</p>
+                        }
+                    </div>
+
+                    @if (!IsRejectingReturn)
+                    {
+                        <div class="rounded-xl border border-[#e5e3dc] bg-[#faf9f5] p-4">
+                            <label class="block text-[0.72rem] font-bold tracking-[0.14em] uppercase text-[#8a8880] mb-2">Jumlah Revisi</label>
+                            <input type="number" min="1" @bind="RejectRevisedQuantity" class="w-full rounded-xl border border-[#e5e3dc] bg-white p-3 text-sm font-extrabold text-[#1a1a1a] shadow-sm focus:border-[#e8a000] outline-none" />
+                            <p class="mt-2 text-[10px] text-[#8a8880] font-medium">Ubah jumlah jika disetujui sebagian. Contoh: dari 10 unit menjadi 6 unit.</p>
+                        </div>
+
+                        @if (GetApprovalItemById(RejectItemId)?.request_type == "GIVEAWAY")
+                        {
+                            <div class="rounded-xl border border-[#e5e3dc] bg-[#faf9f5] p-4">
+                                <label class="block text-[0.72rem] font-bold tracking-[0.14em] uppercase text-[#8a8880] mb-2">Tanggal Pengambilan Revisi</label>
+                                <InputDate @bind-Value="RejectRevisedPickupDate" class="w-full rounded-xl border border-[#e5e3dc] bg-white p-3 text-sm font-extrabold text-[#1a1a1a] shadow-sm focus:border-[#e8a000] outline-none" />
+                                <p class="mt-2 text-[10px] text-[#8a8880] font-medium">Pilih tanggal alternatif pengambilan baru untuk giveaway.</p>
+                            </div>
+                        }
+                    }
+                </div>
+                
+                <div class="px-5 py-4 bg-[#faf9f5] border-t border-[#e5e3dc] flex flex-col sm:flex-row-reverse gap-2.5">
+                    <button type="button" @onclick='() => SubmitReject("REJECT")' class="w-full sm:w-auto inline-flex justify-center rounded-xl bg-[#d94040] hover:bg-[#bf3535] px-4 py-2.5 text-xs font-extrabold text-white shadow-sm transition h-11 items-center">Tolak Barang</button>
+                    @if (!IsRejectingReturn)
+                    {
+                        <button type="button" @onclick='() => SubmitReject("REVISE")' class="w-full sm:w-auto inline-flex justify-center rounded-xl bg-[#e8a000] hover:bg-[#d49300] px-4 py-2.5 text-xs font-extrabold text-[#1a1a1a] shadow-sm transition h-11 items-center border border-[#d49300]">Minta Revisi</button>
+                    }
+                    <button type="button" @onclick="CloseRejectModal" class="w-full sm:w-auto inline-flex justify-center rounded-xl bg-white border border-[#e5e3dc] hover:bg-[#f0ede5] px-4 py-2.5 text-xs font-bold text-[#3a3835] transition h-11 items-center">Batal</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (ShowConfirm)
+{
+    <div class="fixed inset-0 z-[200] flex items-end justify-center sm:items-center p-0 sm:p-4 bg-black/50 backdrop-blur-sm animate-fadeIn" @onclick="CancelConfirm">
+        <div class="bg-white rounded-t-3xl sm:rounded-2xl w-full sm:max-w-md shadow-2xl overflow-hidden pb-[calc(20px+env(safe-area-inset-bottom))] sm:pb-0 border border-gray-150" @onclick:stopPropagation="true">
+            <!-- Drag handle (Mobile) -->
+            <div class="w-12 h-1.5 bg-gray-300 rounded-full mx-auto my-3 sm:hidden shrink-0"></div>
+            
+            <div class="p-5 flex items-start gap-4">
+                <div class="w-10 h-10 rounded-full bg-amber-50 flex items-center justify-center shrink-0 border border-amber-200">
+                    <svg class="w-5.5 h-5.5 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                </div>
+                <div class="min-w-0">
+                    <h3 class="text-base font-extrabold text-[#1a1a1a]">@ConfirmTitle</h3>
+                    <p class="text-xs sm:text-sm text-[#5a5855] font-medium mt-1">@ConfirmMessage</p>
+                </div>
+            </div>
+            
+            <div class="px-5 py-4 bg-[#faf9f5] border-t border-[#e5e3dc] flex flex-col sm:flex-row justify-end gap-2.5">
+                <button type="button" @onclick="RunConfirm" disabled="@IsProcessing" class="w-full sm:w-auto px-5 py-2.5 bg-[#1a1a1a] hover:bg-[#333] text-white text-xs font-extrabold rounded-xl transition shadow-sm select-none h-11 flex items-center justify-center">
+                    @ConfirmButtonText
+                </button>
+                <button type="button" @onclick="CancelConfirm" class="w-full sm:w-auto px-5 py-2.5 bg-white border border-[#e5e3dc] hover:bg-[#f0ede5] text-gray-700 text-xs font-bold rounded-xl transition select-none h-11 flex items-center justify-center">
+                    Batal
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private string GetEventThinBorderColorClass(string? eventName)
+    {
+        if (string.IsNullOrEmpty(eventName)) return "border-[#1a6b8a]/30";
+        
+        var borderColors = new[] { 
+            "border-blue-200", // blue-500
+            "border-emerald-200", // emerald-500
+            "border-purple-200", // purple-500
+            "border-orange-200", // orange-500
+            "border-pink-200", // pink-500
+            "border-teal-200", // teal-500
+            "border-rose-200"  // rose-500
+        };
+        int hash = 0;
+        if (eventName != null)
+        {
+            foreach (char c in eventName)
+            {
+                hash = (hash * 31) + c;
+            }
+        }
+        var index = Math.Abs(hash) % borderColors.Length;
+        return borderColors[index];
+    }
+
+    private string GetEventColorClass(string? eventName, bool isBorder)
+    {
+        if (string.IsNullOrEmpty(eventName)) return isBorder ? "border-l-gray-300" : "from-gray-50";
+        
+        var borderColors = new[] { 
+            "border-l-blue-500", // blue-500
+            "border-l-emerald-500", // emerald-500
+            "border-l-purple-500", // purple-500
+            "border-l-orange-500", // orange-500
+            "border-l-pink-500", // pink-500
+            "border-l-teal-500", // teal-500
+            "border-l-rose-500"  // rose-500
+        };
+        var bgColors = new[] {
+            "from-blue-50", // blue-50
+            "from-emerald-50", // emerald-50
+            "from-purple-50", // purple-50
+            "from-orange-50", // orange-50
+            "from-pink-50", // pink-50
+            "from-teal-50", // teal-50
+            "from-rose-50"  // rose-50
+        };
+
+        int hash = 0;
+        foreach (char c in eventName)
+        {
+            hash = (hash * 31) + c;
+        }
+        var index = Math.Abs(hash) % borderColors.Length;
+        return isBorder ? borderColors[index] : bgColors[index];
+    }
+    // Reusable konfirmasi "apakah yakin" untuk aksi final.
+    private bool ShowConfirm = false;
+    private string ConfirmTitle = "";
+    private string ConfirmMessage = "";
+    private string ConfirmButtonText = "Ya, Lanjutkan";
+    private Func<Task>? ConfirmCallback;
+
+    private void AskConfirm(string title, string message, Func<Task> callback, string buttonText = "Ya, Lanjutkan")
+    {
+        ConfirmTitle = title;
+        ConfirmMessage = message;
+        ConfirmButtonText = buttonText;
+        ConfirmCallback = callback;
+        ShowConfirm = true;
+    }
+
+    private void CancelConfirm()
+    {
+        ShowConfirm = false;
+        ConfirmCallback = null;
+    }
+
+    private async Task RunConfirm()
+{
+        var cb = ConfirmCallback;
+        ShowConfirm = false;
+        ConfirmCallback = null;
+        if (cb != null) await cb();
+    }    private RenderFragment RenderGroup(KeyValuePair<string, List<Transaction>> group) => __builder => {
+        var firstItem = group.Value.First();
+        bool isExpanded = ExpandedGroups.Contains(group.Key);
+        bool isGiveaway = firstItem.request_type == "GIVEAWAY";
+
+        var accentBorderClass = "border-l-[#e8a000]";
+        var badgeClass = "bg-[#e8a000]/10 border border-[#e8a000]/20 text-[#e8a000]";
+        var buttonBgClass = "bg-[#e8a000] hover:bg-[#d49300] border-[#d49300] text-[#1a1a1a]";
+
+        <div class="bg-white border border-[#e5e3dc] rounded-2xl shadow-sm overflow-hidden transition-all duration-300 hover:shadow-md mb-4 animate-fadeIn border-l-4 @accentBorderClass">
+            <!-- Accordion Header -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between p-4 sm:p-5 bg-gradient-to-r from-gray-50 to-white cursor-pointer hover:from-gray-100 hover:to-gray-50/50 transition gap-4" @onclick="() => ToggleGroup(group.Key)">
+                <div class="flex-1 min-w-0">
+                    <div class="text-sm font-extrabold text-gray-900 flex flex-wrap items-center gap-2">
+                        <span class="bg-[#1a1a1a]/5 text-gray-800 px-2 py-0.5 rounded text-xs font-mono">Request #@group.Key.Substring(0, Math.Min(8, group.Key.Length))</span>
+                        <span class="text-[#8a8880] text-xs font-semibold">@firstItem.created_at.ToString("dd MMM yyyy HH:mm") WIB</span>
+                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black shrink-0 @badgeClass">@group.Value.Count Barang</span>
+                    </div>
+                    <div class="text-xs text-[#5a5855] font-bold mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <span>Pemohon: <span class="text-gray-900 font-extrabold">@(firstItem.applicant_name ?? firstItem.Requester?.name ?? "-")</span></span>
+                        @if (firstItem.type == "OUT" && !string.IsNullOrEmpty(firstItem.event_name))
+                        {
+                            <span class="text-gray-300 font-normal">|</span> 
+                            <span>Event: <span class="text-gray-900 font-extrabold">@firstItem.event_name</span></span>
+                        }
+                    </div>
+                </div>
+                <div class="flex items-center justify-between sm:justify-end gap-3 shrink-0 w-full sm:w-auto">
+                    @if (true)
+                    {
+                        var cardDecisionsCount = group.Value.Count(i => Decisions.ContainsKey(i.id));
+                        if (cardDecisionsCount > 0)
+                        {
+                            <button type="button" @onclick="() => OpenGroupConfirmModal(group.Key)" @onclick:stopPropagation="true" disabled="@IsProcessing" 
+                                    class="px-4 py-2.5 text-xs font-black text-white bg-[#1a1a1a] rounded-xl shadow-sm hover:bg-[#333] transition active:scale-[0.98] tracking-wider disabled:opacity-50 flex items-center gap-1.5 w-full sm:w-auto justify-center">
+                                <svg class="w-4 h-4 shrink-0 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                <span>Proses Draft (@cardDecisionsCount)</span>
+                            </button>
+                        }
+                        else
+                        {
+                            <button type="button" @onclick="() => OpenApproveAllModal(group.Value)" @onclick:stopPropagation="true" disabled="@IsProcessing" 
+                                    class="px-4 py-2.5 text-xs font-black rounded-xl shadow-sm transition active:scale-[0.98] tracking-wider disabled:opacity-50 flex items-center gap-1.5 border w-full sm:w-auto justify-center @buttonBgClass">
+                                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+                                <span>SETUJUI SEMUA</span>
+                            </button>
+                        }
+                    }
+                    <div class="text-gray-400 p-2 hover:text-gray-600 transition shrink-0 bg-gray-100/60 rounded-lg">
+                        <svg class="w-4.5 h-4.5 transform transition-transform duration-300 @(isExpanded ? "rotate-180" : "")" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/></svg>
+                    </div>
+                </div>
+            </div>
+
+            @if (isExpanded)
+            {
+                <div class="border-t border-[#f0ede5] bg-gray-50/20 p-4 sm:p-5">
+                    <!-- Form Details -->
+                    @if (firstItem.type == "OUT")
+                    {
+                        <div class="mb-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                            <!-- Detail Card 1: Pemohon -->
+                            <div class="bg-white p-3.5 rounded-xl border border-gray-200/70 shadow-sm flex items-start gap-3">
+                                <div class="w-8.5 h-8.5 rounded-lg bg-gray-100 flex items-center justify-center shrink-0 text-gray-500 mt-0.5">
+                                    <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+                                </div>
+                                <div class="min-w-0">
+                                    <div class="text-[9px] text-[#8a8880] font-black uppercase tracking-wider">Pemohon</div>
+                                    <div class="text-xs font-black text-gray-900 truncate mt-0.5">@(firstItem.applicant_name ?? firstItem.Requester?.name ?? "-")</div>
+                                    <div class="text-[10px] text-[#8a8880] truncate font-semibold mt-0.5">NRP: @(firstItem.applicant_nrp ?? "-")</div>
+                                </div>
+                            </div>
+                            <!-- Detail Card 2: Event -->
+                            <div class="bg-white p-3.5 rounded-xl border border-gray-200/70 shadow-sm flex items-start gap-3">
+                                <div class="w-8.5 h-8.5 rounded-lg bg-gray-100 flex items-center justify-center shrink-0 text-gray-500 mt-0.5">
+                                    <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+                                </div>
+                                <div class="min-w-0">
+                                    <div class="text-[9px] text-[#8a8880] font-black uppercase tracking-wider">Event / Program</div>
+                                    <div class="text-xs font-black text-gray-900 truncate mt-0.5">@(firstItem.event_name ?? "-")</div>
+                                    <div class="text-[10px] text-[#8a8880] truncate font-semibold mt-0.5">@(firstItem.event_date?.ToString("dd MMM yyyy") ?? "-")</div>
+                                </div>
+                            </div>
+                            <!-- Detail Card 3: Divisi -->
+                            <div class="bg-white p-3.5 rounded-xl border border-gray-200/70 shadow-sm flex items-start gap-3">
+                                <div class="w-8.5 h-8.5 rounded-lg bg-gray-100 flex items-center justify-center shrink-0 text-gray-500 mt-0.5">
+                                    <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5m-9 0V3m11 2h3m-3 4h3m-6 4h3m-3 4h3"/></svg>
+                                </div>
+                                <div class="min-w-0">
+                                    <div class="text-[9px] text-[#8a8880] font-black uppercase tracking-wider">Divisi</div>
+                                    <div class="text-xs font-black text-gray-900 truncate mt-0.5">@(firstItem.Division?.name ?? "-")</div>
+                                </div>
+                            </div>
+                            <!-- Detail Card 4: Total Poin -->
+                            <div class="bg-white p-3.5 rounded-xl border border-gray-200/70 shadow-sm flex items-start gap-3">
+                                <div class="w-8.5 h-8.5 rounded-lg bg-gray-100 flex items-center justify-center shrink-0 text-gray-500 mt-0.5">
+                                    <svg class="w-4.5 h-4.5 text-amber-500" fill="currentColor" viewBox="0 0 20 20"><path d="M8.433 7.418c.554-.589 1.448-.589 2.002 0l.207.22 1.25-1.25-.207-.22a3.75 3.75 0 00-5.304 0L4.17 8.38a3.75 3.75 0 000 5.304l.22.207 1.25-1.25-.22-.207a1.75 1.75 0 010-2.476l2.013-2.012z"></path><path d="M11.567 12.582c-.554.589-1.448.589-2.002 0l-.207-.22-1.25 1.25.207.22a3.75 3.75 0 005.304 0l2.213-2.212a3.75 3.75 0 000-5.304l-.22-.207-1.25 1.25.22.207a1.75 1.75 0 010 2.476l-2.013 2.012z"></path></svg>
+                                </div>
+                                <div class="min-w-0">
+                                    <div class="text-[9px] text-[#8a8880] font-black uppercase tracking-wider">Total Kredit Keluar</div>
+                                    <div class="text-xs font-black text-[#e8a000] flex items-center gap-1 mt-0.5 font-bold">
+                                        @{ var totalCredit = group.Value.Where(i => i.request_type == "GIVEAWAY").Sum(i => i.quantity * (i.Product?.value ?? 0)); }
+                                        @if(totalCredit > 0)
+                                        {
+                                            <span>@(((double)totalCredit).ToString("N0")) Poin</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-gray-400 font-medium">-</span>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        @if (!string.IsNullOrEmpty(firstItem.notes))
+                        {
+                            <div class="mb-5 p-3.5 bg-gray-100/50 border border-gray-200/80 rounded-xl">
+                                <div class="text-[9px] text-[#8a8880] font-black uppercase tracking-wider mb-1">Catatan Tambahan</div>
+                                <div class="text-xs sm:text-sm text-gray-700 italic">"@firstItem.notes"</div>
+                            </div>
+                        }
+                    }
+
+                    <!-- Item List (Cards replacing Table) -->
+                    <div class="space-y-4">
+                        @foreach (var item in group.Value)
+                        {
+                            var decision = Decisions.GetValueOrDefault(item.id);
+                            var isShortage = (item.Product?.current_stock ?? 0) < item.quantity;
+                            
+                            <div class="bg-white border rounded-2xl overflow-hidden transition-all duration-300 relative @(decision == "APPROVE" ? "border-emerald-300 bg-emerald-50/10 shadow-sm" : decision == "REJECT" ? "border-red-300 bg-rose-50/10 shadow-sm" : decision == "REVISE" ? "border-amber-300 bg-amber-50/10 shadow-sm" : isShortage ? "border-red-200 shadow-[0_2px_8px_rgba(217,64,64,0.05)] hover:border-red-300" : "border-gray-200 hover:border-gray-300 hover:shadow-sm")">
+                                
+                                <!-- Insufficient Stock Ribbon/Badge -->
+                                @if (isShortage && string.IsNullOrEmpty(decision))
+                                {
+                                    <div class="absolute top-0 right-0 bg-[#d94040]/10 text-[#d94040] text-[9px] font-black uppercase tracking-wider px-2.5 py-1 rounded-bl-xl border-l border-b border-[#d94040]/20 flex items-center gap-1 font-bold">
+                                        <svg class="w-3 h-3 text-[#d94040]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                                        <span>Stok Kurang</span>
+                                    </div>
+                                }
+
+                                <div class="p-4">
+                                    <!-- Row 1: Photo + Product Info (always horizontal) -->
+                                    <div class="flex items-start gap-3">
+                                        <div class="w-14 h-14 rounded-xl border border-gray-200 overflow-hidden shrink-0 bg-white shadow-sm flex items-center justify-center cursor-pointer hover:opacity-95 transition relative group" data-image-popup="@ImageHelper.ResolveProduct(item.Product, "/img/logo.svg")">
+                                            <img src="@ImageHelper.ResolveProduct(item.Product, "/img/logo.svg")" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" alt="@item.Product?.name">
+                                        </div>
+                                        <div class="flex-1 min-w-0 overflow-hidden">
+                                            <div class="font-extrabold text-gray-900 text-sm leading-snug truncate">@(item.Product?.name)</div>
+                                            <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                                                <code class="text-[9px] text-gray-500 bg-gray-100 border border-gray-200 px-1.5 py-0.5 rounded font-mono">@(item.Product?.sku)</code>
+                                                @if (item.request_type == "GIVEAWAY")
+                                                {
+                                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-amber-50 text-amber-700 border border-amber-200 uppercase tracking-wide">GIVEAWAY</span>
+                                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-black bg-amber-50 text-amber-700 border border-amber-200">@(((double)(item.Product?.value ?? 0)).ToString("N0")) Pts</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-amber-50 text-amber-700 border border-amber-200 uppercase tracking-wide">BORROW</span>
+                                                }
+                                            </div>
+                                            <div class="mt-1.5 text-[10px] text-[#6b665e] flex items-center gap-1 truncate">
+                                                @if (item.request_type == "BORROW")
+                                                {
+                                                    <span>≡ƒôà @(item.borrow_start_date?.ToString("dd MMM") ?? "-") s/d @(item.expected_return_date?.ToString("dd MMM yyyy") ?? "-")</span>
+                                                }
+                                                else if (item.request_type == "GIVEAWAY")
+                                                {
+                                                    <span>≡ƒôª Ambil: @(item.pickup_date?.ToString("dd MMM yyyy") ?? "-")</span>
+                                                }
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Row 2: Qty Stats + Action Buttons -->
+                                    <div class="mt-3 flex items-center gap-2 flex-wrap">
+                                        <!-- Qty pills -->
+                                        <div class="flex items-center gap-1.5 bg-[#f5f4f0] border border-gray-200 rounded-lg px-2.5 py-1.5 shrink-0">
+                                            <span class="text-[10px] font-bold text-[#8a8880] uppercase tracking-wide">Minta</span>
+                                            <span class="text-sm font-extrabold text-gray-900">@item.quantity</span>
+                                            <span class="text-[10px] text-gray-500 font-medium">@(item.Product?.Unit?.name ?? "unit")</span>
+                                        </div>
+                                        <div class="flex items-center gap-1.5 border rounded-lg px-2.5 py-1.5 shrink-0 @(isShortage ? "bg-red-50 border-red-200" : "bg-emerald-50 border-emerald-200")">
+                                            <span class="text-[10px] font-bold uppercase tracking-wide @(isShortage ? "text-red-500" : "text-emerald-600")">Stok</span>
+                                            <span class="text-sm font-extrabold @(isShortage ? "text-red-600" : "text-emerald-700")">@(item.Product?.current_stock ?? 0)</span>
+                                            <span class="text-[10px] font-medium @(isShortage ? "text-red-500" : "text-emerald-600")">@(item.Product?.Unit?.name ?? "unit")</span>
+                                        </div>
+
+                                        <!-- Spacer -->
+                                        <div class="flex-1"></div>
+
+                                        <!-- Action Area -->
+                                        @if (!string.IsNullOrEmpty(decision))
+                                        {
+                                            <div class="flex items-center gap-2">
+                                                <div class="px-2.5 py-1.5 rounded-lg text-[10px] font-bold border flex items-center gap-1.5 @(decision == "APPROVE" ? "bg-emerald-50 text-emerald-800 border-emerald-200" : decision == "REJECT" ? "bg-red-50 text-red-800 border-red-200" : "bg-amber-50 text-amber-800 border-amber-200")">
+                                                    @if (decision == "APPROVE") { <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg> }
+                                                    else if (decision == "REJECT") { <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg> }
+                                                    else { <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 9v2m0 4h.01"/></svg> }
+                                                    <span class="uppercase font-extrabold tracking-wide">@GetDecisionLabel(decision)</span>
+                                                </div>
+                                                <button type="button" @onclick="() => ClearDecision(item.id)"
+                                                        class="p-1.5 bg-white border border-gray-200 text-gray-500 hover:bg-gray-50 rounded-lg transition active:scale-95 select-none" title="Undo">
+                                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/></svg>
+                                                </button>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <div class="flex items-center gap-2 shrink-0">
+                                                <button type="button" @onclick='() => SetDecision(item.id, "APPROVE")'
+                                                        class="h-9 px-3.5 bg-[#1a7a30] hover:bg-[#135d24] text-white text-[11px] font-extrabold rounded-xl transition flex items-center gap-1.5 shadow-sm active:scale-[0.97] select-none">
+                                                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                                    <span>Setujui</span>
+                                                </button>
+                                                <button type="button" @onclick='() => OpenRejectModal(item.id)'
+                                                        class="h-9 px-3.5 bg-[#fffbeb] border border-[#f5d0a9] hover:bg-[#fdf4e9] text-[#c2410c] text-[11px] font-extrabold rounded-xl transition flex items-center gap-1.5 shadow-sm active:scale-[0.97] select-none">
+                                                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                                                    <span>Tolak / Rev</span>
+                                                </button>
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    };
+
+    private Dictionary<string, List<Transaction>>? GroupedApprovals;
+    private List<Transaction>? PendingReturns;
+    private List<ProfileRequest>? PendingProfileRequests;
+    private Dictionary<string, List<Transaction>>? GroupedHandovers;
+    private Dictionary<string, List<Transaction>>? GroupedDocumentations;
+    
+    private string? SuccessMessage;
+    private string? ErrorMessage;
+    private bool IsProcessing = false;
+
+    private int CurrentUserId = 0;
+    private string? UserRole;
+    private string ActiveCategory = "borrow";
+    private string ActiveTab = "new";
+    private string? SelectedGroupId;
+
+    [Microsoft.AspNetCore.Components.Parameter]
+    [Microsoft.AspNetCore.Components.SupplyParameterFromQuery(Name = "tab")]
+    public string? TabQuery { get; set; }
+
+    [Microsoft.AspNetCore.Components.Parameter]
+    [Microsoft.AspNetCore.Components.SupplyParameterFromQuery(Name = "groupId")]
+    public string? GroupIdQuery { get; set; }
+
+    private bool _hasAutoOpenedGroupId = false;
+
+    private void ProcessQueryParameters()
+    {
+        if (!string.IsNullOrEmpty(TabQuery))
+        {
+            ActiveTab = TabQuery;
+        }
+
+        if (!string.IsNullOrEmpty(GroupIdQuery) && !_hasAutoOpenedGroupId)
+        {
+            if (ActiveTab == "handovers" && GroupedHandovers != null && GroupedHandovers.TryGetValue(GroupIdQuery, out var handoverItems))
+            {
+                _hasAutoOpenedGroupId = true;
+                var firstItem = handoverItems.FirstOrDefault();
+                if (firstItem != null)
+                {
+                    ActiveCategory = firstItem.request_type == "GIVEAWAY" ? "giveaway" : "borrow";
+                }
+                OpenApprovalHandoverModal(handoverItems);
+            }
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        ProcessQueryParameters();
+    }
+
+    private int TotalBorrowCount => 
+        (GroupedApprovals?.Values.Count(g => g.FirstOrDefault()?.request_type == "BORROW") ?? 0) +
+        (GroupedHandovers?.Values.Count(g => g.Any(i => i.request_type == "BORROW")) ?? 0) +
+        (PendingReturns?.Count ?? 0);
+
+    private int TotalGiveawayCount => 
+        (GroupedApprovals?.Values.Count(g => g.FirstOrDefault()?.request_type == "GIVEAWAY") ?? 0) +
+        (GroupedHandovers?.Values.Count(g => g.Any(i => i.request_type == "GIVEAWAY")) ?? 0) +
+        (GroupedDocumentations?.Values.Count ?? 0);
+
+    private int TotalProfileCount => PendingProfileRequests?.Count ?? 0;
+
+    private void ChangeCategory(string category)
+    {
+        ActiveCategory = category;
+        if (category == "borrow" || category == "giveaway")
+        {
+            ActiveTab = "new";
+        }
+        else if (category == "profile")
+        {
+            ActiveTab = "profiles";
+        }
+        Decisions.Clear();
+        Reasons.Clear();
+        RevisedQuantities.Clear();
+        RevisedPickupDates.Clear();
+        ReturnDecisions.Clear();
+        ReturnReasons.Clear();
+        
+        var filteredGroups = GroupedApprovals?
+            .Where(g => g.Value.FirstOrDefault()?.request_type == (ActiveCategory == "borrow" ? "BORROW" : "GIVEAWAY"))
+            .ToList();
+        if (filteredGroups != null && filteredGroups.Any())
+        {
+            SelectedGroupId = filteredGroups.First().Key;
+        }
+        else
+        {
+            SelectedGroupId = null;
+        }
+    }
+
+    private void ChangeTab(string tab)
+    {
+        ActiveTab = tab;
+        Decisions.Clear();
+        Reasons.Clear();
+        RevisedQuantities.Clear();
+        RevisedPickupDates.Clear();
+        ReturnDecisions.Clear();
+        ReturnReasons.Clear();
+        
+        if (tab == "new")
+        {
+            var filteredGroups = GroupedApprovals?
+                .Where(g => g.Value.FirstOrDefault()?.request_type == (ActiveCategory == "borrow" ? "BORROW" : "GIVEAWAY"))
+                .ToList();
+            if (filteredGroups != null && filteredGroups.Any())
+            {
+                SelectedGroupId = filteredGroups.First().Key;
+            }
+            else
+            {
+                SelectedGroupId = null;
+            }
+        }
+    }
+
+    private HashSet<string> ExpandedGroups = new();
+    
+    private Dictionary<int, string> Decisions = new();
+    private Dictionary<int, string> Reasons = new();
+    private Dictionary<int, int?> RevisedQuantities = new();
+    private Dictionary<int, DateTime?> RevisedPickupDates = new();
+    private Dictionary<int, string> ReturnDecisions = new();
+    private Dictionary<int, string> ReturnReasons = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        DashboardState.OnDashboardUpdated += DashboardUpdated;
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+
+        if (user.Identity != null && user.Identity.IsAuthenticated)
+        {
+            if (int.TryParse(user.FindFirst(ClaimTypes.NameIdentifier)?.Value, out int id))
+                CurrentUserId = id;
+            UserRole = user.FindFirst(ClaimTypes.Role)?.Value;
+        }
+
+        await LoadData();
+        ProcessQueryParameters();
+    }
+
+    private async Task LoadData()
+    {
+        var data = await ApprovalService.GetApprovalsAsync(CurrentUserId, UserRole);
+        GroupedApprovals = data.GroupedApprovals;
+        PendingReturns = data.PendingReturns;
+        PendingProfileRequests = data.PendingProfileRequests;
+        GroupedHandovers = data.GroupedHandovers;
+        GroupedDocumentations = data.GroupedDocumentations;
+        
+        ExpandedGroups.Clear();
+        
+        Decisions.Clear();
+        Reasons.Clear();
+        RevisedQuantities.Clear();
+        RevisedPickupDates.Clear();
+        ReturnDecisions.Clear();
+        ReturnReasons.Clear();
+
+        var filteredGroups = GroupedApprovals?
+            .Where(g => g.Value.FirstOrDefault()?.request_type == (ActiveCategory == "borrow" ? "BORROW" : "GIVEAWAY"))
+            .ToList();
+        if (filteredGroups != null && filteredGroups.Any())
+        {
+            if (string.IsNullOrEmpty(SelectedGroupId) || !filteredGroups.Any(g => g.Key == SelectedGroupId))
+            {
+                SelectedGroupId = filteredGroups.First().Key;
+            }
+        }
+        else
+        {
+            SelectedGroupId = null;
+        }
+    }
+
+    private void ToggleGroup(string groupId)
+    {
+        if (ExpandedGroups.Contains(groupId))
+            ExpandedGroups.Remove(groupId);
+        else
+            ExpandedGroups.Add(groupId);
+    }
+
+    private void SetDecision(int id, string decision)
+    {
+        Decisions[id] = decision;
+        if (!Reasons.ContainsKey(id)) Reasons[id] = "";
+    }
+    
+    private bool ShowRejectModal = false;
+    private int RejectItemId = 0;
+    private string RejectReason = "";
+    private int? RejectRevisedQuantity;
+    private DateTime? RejectRevisedPickupDate;
+    private bool IsRejectingReturn = false;
+    private bool RejectionError = false;
+
+    private Transaction? GetApprovalItemById(int id)
+    {
+        return GroupedApprovals?
+            .SelectMany(g => g.Value)
+            .FirstOrDefault(t => t.id == id);
+    }
+
+    private static string GetDecisionLabel(string? decision) => decision switch
+    {
+        "APPROVE" => "Akan disetujui",
+        "REJECT" => "Akan ditolak",
+        "REVISE" => "Akan diminta revisi",
+        _ => "-"
+    };
+
+    private void OpenRejectModal(int id, bool isReturn = false)
+    {
+        RejectItemId = id;
+        IsRejectingReturn = isReturn;
+        RejectReason = "";
+        var item = GroupedApprovals?
+            .SelectMany(g => g.Value)
+            .FirstOrDefault(t => t.id == id);
+        RejectRevisedQuantity = item?.quantity;
+        RejectRevisedPickupDate = item?.pickup_date;
+        RejectionError = false;
+        ShowRejectModal = true;
+    }
+
+    private void CloseRejectModal()
+    {
+        ShowRejectModal = false;
+        RejectItemId = 0;
+        IsRejectingReturn = false;
+        RejectRevisedQuantity = null;
+        RejectRevisedPickupDate = null;
+        RejectionError = false;
+    }
+
+    private async Task SubmitReject(string decision)
+    {
+        if (string.IsNullOrWhiteSpace(RejectReason))
+        {
+            RejectionError = true;
+            return;
+        }
+
+        // Pengembalian: tolak langsung (alur instan, sama seperti serah terima).
+        if (IsRejectingReturn)
+        {
+            var id = RejectItemId;
+            var reason = RejectReason;
+            CloseRejectModal();
+
+            if (id <= 0 || IsProcessing) return;
+            IsProcessing = true;
+            ErrorMessage = null;
+            SuccessMessage = null;
+            try
+            {
+                var err = await ReturnService.RejectReturnAsync(id, reason, CurrentUserId, UserRole);
+                if (err == null) SuccessMessage = "Pengembalian ditolak.";
+                else ErrorMessage = err;
+                await LoadData();
+            }
+            catch (Exception ex)
+            {
+                ErrorMessage = "Terjadi kesalahan saat menolak pengembalian: " + ex.Message;
+            }
+            finally
+            {
+                IsProcessing = false;
+            }
+            return;
+        }
+
+        // Permintaan baru (New Requests): tetap pakai pola batch.
+        if (RejectItemId > 0)
+        {
+            Decisions[RejectItemId] = decision;
+            Reasons[RejectItemId] = RejectReason;
+            if (decision == "REVISE")
+            {
+                RevisedQuantities[RejectItemId] = RejectRevisedQuantity;
+                RevisedPickupDates[RejectItemId] = RejectRevisedPickupDate;
+            }
+        }
+        CloseRejectModal();
+    }
+
+    private string SortOrder = "newest";
+
+    private void OnSortOrderChanged(ChangeEventArgs e)
+    {
+        if (e.Value != null)
+        {
+            SortOrder = e.Value.ToString() ?? "newest";
+        }
+    }
+
+    private string NormalizeReturnStatus(string? status)
+    {
+        if (string.IsNullOrWhiteSpace(status)) return "BAIK";
+        var s = status.Trim().ToUpperInvariant();
+        if (s.Contains("BAIK") || s.Contains("GOOD") || s.Contains("BAGUS")) return "BAIK";
+        if (s.Contains("RUSAK") || s.Contains("DAMAGED")) return "RUSAK";
+        if (s.Contains("HILANG") || s.Contains("LOST")) return "HILANG";
+        return s;
+    }
+
+    private Dictionary<string, List<Transaction>> GroupedPendingReturns
+    {
+        get
+        {
+            if (PendingReturns == null || !PendingReturns.Any())
+                return new Dictionary<string, List<Transaction>>();
+
+            return PendingReturns
+                .GroupBy(t => t.group_id)
+                .ToDictionary(g => g.Key, g => g.ToList());
+        }
+    }
+
+    private async Task ApproveReturnBatch(List<Transaction> items)
+    {
+        if (IsProcessing || items == null || !items.Any()) return;
+        IsProcessing = true;
+        ErrorMessage = null;
+        SuccessMessage = null;
+        try
+        {
+            string? lastErr = null;
+            foreach (var item in items)
+            {
+                var err = await ReturnService.ApproveReturnAsync(item.id, CurrentUserId, UserRole);
+                if (err != null) lastErr = err;
+            }
+            if (lastErr == null)
+                SuccessMessage = $"Seluruh pengembalian ({items.Count} item) telah disetujui.";
+            else
+                ErrorMessage = lastErr;
+
+            await LoadData();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = "Terjadi kesalahan saat menyetujui batch pengembalian: " + ex.Message;
+        }
+        finally
+        {
+            IsProcessing = false;
+        }
+    }
+
+    private async Task ApproveReturn(int id)
+    {
+        if (IsProcessing) return;
+        IsProcessing = true;
+        ErrorMessage = null;
+        SuccessMessage = null;
+        try
+        {
+            var err = await ReturnService.ApproveReturnAsync(id, CurrentUserId, UserRole);
+            if (err == null) SuccessMessage = "Pengembalian disetujui.";
+            else ErrorMessage = err;
+            await LoadData();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = "Terjadi kesalahan saat menyetujui pengembalian: " + ex.Message;
+        }
+        finally
+        {
+            IsProcessing = false;
+        }
+    }
+
+    private void ClearDecision(int id, bool isReturn = false)
+    {
+        if (isReturn)
+        {
+            if (ReturnDecisions.ContainsKey(id)) ReturnDecisions.Remove(id);
+            if (ReturnReasons.ContainsKey(id)) ReturnReasons.Remove(id);
+        }
+        else
+        {
+            if (Decisions.ContainsKey(id)) Decisions.Remove(id);
+            if (Reasons.ContainsKey(id)) Reasons.Remove(id);
+            if (RevisedQuantities.ContainsKey(id)) RevisedQuantities.Remove(id);
+            if (RevisedPickupDates.ContainsKey(id)) RevisedPickupDates.Remove(id);
+        }
+    }
+
+    private void SetReturnDecision(int id, string decision)
+    {
+        if (decision == "REJECT")
+        {
+            OpenRejectModal(id, true);
+        }
+        else
+        {
+            ReturnDecisions[id] = decision;
+            // Wajib: input "Notes" mengikat ke ReturnReasons[id] saat dirender,
+            // jadi key harus ada agar tidak melempar KeyNotFoundException.
+            if (!ReturnReasons.ContainsKey(id)) ReturnReasons[id] = "";
+        }
+    }
+
+    private bool ShowBatchConfirmModal = false;
+    private string GroupToProcess = "";
+    private void OpenGroupConfirmModal(string groupId)
+    {
+        GroupToProcess = groupId;
+        ShowBatchConfirmModal = true;
+    }
+
+    private void OpenBatchConfirmModal()
+    {
+        GroupToProcess = "";
+        ShowBatchConfirmModal = true;
+    }
+
+    // Konfirmasi "Approve All" agar tidak salah pencet.
+    private bool ShowApproveAllModal = false;
+    private List<Transaction>? ApproveAllItems;
+
+    private void OpenApproveAllModal(List<Transaction> items)
+    {
+        ApproveAllItems = items;
+        ShowApproveAllModal = true;
+    }
+
+    private async Task ConfirmApproveAll()
+    {
+        var items = ApproveAllItems;
+        ShowApproveAllModal = false;
+        ApproveAllItems = null;
+        if (items != null)
+        {
+            await ApproveAllGroup(items);
+        }
+    }
+
+    private bool ShowHandoverRejectModal = false;
+    private string HandoverRejectGroupId = "";
+    private int? HandoverRejectTransactionId;
+    private string HandoverRejectReason = "";
+    private bool HandoverRejectionError = false;
+    private bool ShowApprovalHandoverModal = false;
+    private List<Transaction> ApprovalHandoverItems = new();
+    private List<IBrowserFile> ApprovalHandoverFiles = new();
+    private List<string> ApprovalHandoverExistingFiles = new();
+    private Dictionary<IBrowserFile, string> ApprovalHandoverNewFilePreviews = new();
+    private string? ApprovalHandoverNotes;
+    private string? ApprovalHandoverRecipientName;
+    private DateTime? ApprovalHandoverTimestampInput;
+    private string HandoverDraftError = "";
+
+    private async Task ConfirmHandoverBySi(string groupId, bool isApproved)
+    {
+        if (IsProcessing) return;
+        IsProcessing = true;
+        try
+        {
+            var err = await ApprovalService.ConfirmHandoverBySiAsync(groupId, CurrentUserId, isApproved, null);
+            if (err == null)
+            {
+                SuccessMessage = isApproved ? "Berhasil konfirmasi bukti serah terima. Menunggu final approve TL." : "Bukti serah terima ditolak, dikembalikan ke user.";
+                await LoadData();
+            }
+            else
+            {
+                ErrorMessage = err;
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = "Terjadi kesalahan saat konfirmasi: " + ex.Message;
+        }
+        finally
+        {
+            IsProcessing = false;
+        }
+    }
+
+    private void OpenHandoverRejectModal(string groupId)
+    {
+        HandoverRejectGroupId = groupId;
+        HandoverRejectTransactionId = null;
+        HandoverRejectReason = "";
+        HandoverRejectionError = false;
+        ShowHandoverRejectModal = true;
+    }
+
+    private void OpenHandoverItemRejectModal(int id)
+    {
+        HandoverRejectTransactionId = id;
+        HandoverRejectGroupId = "";
+        HandoverRejectReason = "";
+        HandoverRejectionError = false;
+        ShowHandoverRejectModal = true;
+    }
+
+    private void OpenApprovalHandoverModal(List<Transaction> items)
+    {
+        ApprovalHandoverItems = items.Where(i => i.status == WorkflowStatuses.WaitingHandover).ToList();
+        var firstPending = ApprovalHandoverItems.FirstOrDefault();
+        ApprovalHandoverNotes = firstPending?.handover_notes;
+        ApprovalHandoverRecipientName = firstPending?.handover_recipient_name ?? firstPending?.applicant_name;
+        ApprovalHandoverTimestampInput = firstPending?.handover_timestamp ?? DateTime.SpecifyKind(WibHelper.Now, DateTimeKind.Unspecified);
+        ApprovalHandoverFiles = new();
+        ApprovalHandoverExistingFiles = firstPending != null 
+            ? TransactionService.ParseStoredFiles(firstPending.handover_photo)
+            : new List<string>();
+        ApprovalHandoverNewFilePreviews = new();
+        HandoverDraftError = "";
+        ShowApprovalHandoverModal = true;
+    }
+
+    private void CloseApprovalHandoverModal()
+    {
+        ShowApprovalHandoverModal = false;
+        ApprovalHandoverItems = new();
+        ApprovalHandoverFiles = new();
+        ApprovalHandoverExistingFiles = new();
+        ApprovalHandoverNewFilePreviews = new();
+        ApprovalHandoverNotes = null;
+        ApprovalHandoverRecipientName = null;
+        ApprovalHandoverTimestampInput = null;
+        HandoverDraftError = "";
+    }
+    private void RemoveExistingHandoverFile(string file)
+    {
+        ApprovalHandoverExistingFiles.Remove(file);
+    }
+
+    private void RemoveNewHandoverFile(IBrowserFile file)
+    {
+        ApprovalHandoverFiles.Remove(file);
+        ApprovalHandoverNewFilePreviews.Remove(file);
+    }
+
+    private async Task HandleApprovalHandoverFileSelected(InputFileChangeEventArgs e)
+    {
+        var newFiles = e.GetMultipleFiles(5).ToList();
+        var tasks = new List<Task>();
+        foreach (var file in newFiles)
+        {
+            if (!ApprovalHandoverFiles.Any(f => f.Name == file.Name && f.Size == file.Size))
+            {
+                tasks.Add(LoadHandoverPreviewAsync(file));
+            }
+        }
+        
+        await Task.WhenAll(tasks);
+        HandoverDraftError = "";
+    }
+
+    private async Task LoadHandoverPreviewAsync(IBrowserFile file)
+    {
+        try
+        {
+            using var ms = new System.IO.MemoryStream();
+            await file.OpenReadStream(TransactionService.MaxUploadBytes).CopyToAsync(ms);
+            var fileData = ms.ToArray();
+            var memoryFile = new WMS_UnitedTracors_Blazor.Helpers.MemoryBrowserFile(file.Name, file.ContentType, fileData);
+            
+            lock (ApprovalHandoverFiles)
+            {
+                ApprovalHandoverFiles.Add(memoryFile);
+            }
+
+            if (file.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+            {
+                var base64 = Convert.ToBase64String(fileData);
+                ApprovalHandoverNewFilePreviews[memoryFile] = $"data:{file.ContentType};base64,{base64}";
+            }
+            else if (file.ContentType.Contains("pdf", StringComparison.OrdinalIgnoreCase) || file.Name.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+            {
+                var base64 = Convert.ToBase64String(fileData);
+                ApprovalHandoverNewFilePreviews[memoryFile] = $"data:application/pdf;base64,{base64}";
+            }
+        }
+        catch { }
+    }
+    private async Task SubmitApprovalHandoverDraft()
+    {
+        if (!ApprovalHandoverItems.Any())
+        {
+            HandoverDraftError = "Tidak ada item serah terima yang bisa diproses.";
+            return;
+        }
+
+        if (!ApprovalHandoverFiles.Any() && !ApprovalHandoverExistingFiles.Any())
+        {
+            HandoverDraftError = "Minimal satu file bukti serah terima wajib diunggah.";
+            return;
+        }
+
+        if (IsProcessing) return;
+        IsProcessing = true;
+        HandoverDraftError = "";
+        ErrorMessage = null;
+        SuccessMessage = null;
+
+        try
+        {
+            var err = await TransactionService.ConfirmHandoverAsync(
+                ApprovalHandoverItems.Select(i => i.id).ToList(),
+                ApprovalHandoverFiles,
+                ApprovalHandoverNotes,
+                "SI",
+                ApprovalHandoverRecipientName,
+                ApprovalHandoverTimestampInput,
+                ApprovalHandoverExistingFiles);
+
+            if (err == null)
+            {
+                SuccessMessage = "Draft serah terima berhasil disimpan dari tab Serah Terima.";
+                CloseApprovalHandoverModal();
+                await LoadData();
+            }
+            else
+            {
+                HandoverDraftError = err;
+            }
+        }
+        catch (Exception ex)
+        {
+            HandoverDraftError = "Terjadi kesalahan saat menyimpan draft serah terima: " + ex.Message;
+        }
+        finally
+        {
+            IsProcessing = false;
+        }
+    }
+
+    private async Task SubmitApprovalHandover(List<Transaction> items)
+    {
+        if (IsProcessing) return;
+        IsProcessing = true;
+        ErrorMessage = null;
+        SuccessMessage = null;
+        try
+        {
+            var ids = items.Where(i => i.status == WorkflowStatuses.WaitingHandover).Select(i => i.id).ToList();
+            var err = await TransactionService.SubmitHandoverAsync(ids);
+            if (err == null)
+            {
+                SuccessMessage = items.All(i => i.request_type == "GIVEAWAY")
+                    ? "Serah terima permintaan barang selesai. Sistem menunggu dokumentasi pemohon."
+                    : "Bukti serah terima berhasil dikirim. Peminjaman kini aktif.";
+                await LoadData();
+            }
+            else
+            {
+                ErrorMessage = err;
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = "Terjadi kesalahan saat submit serah terima: " + ex.Message;
+        }
+        finally
+        {
+            IsProcessing = false;
+        }
+    }
+
+    private bool IsRejectingDocumentation = false;
+    private bool IsRejectingDisputedHandover = false;
+
+    private void OpenDocumentationRejectModal(string groupId)
+    {
+        HandoverRejectGroupId = groupId;
+        HandoverRejectTransactionId = null;
+        HandoverRejectReason = "";
+        HandoverRejectionError = false;
+        IsRejectingDocumentation = true;
+        ShowHandoverRejectModal = true;
+    }
+
+    private void OpenDocumentationItemRejectModal(int id)
+    {
+        HandoverRejectTransactionId = id;
+        HandoverRejectGroupId = "";
+        HandoverRejectReason = "";
+        HandoverRejectionError = false;
+        IsRejectingDocumentation = true;
+        ShowHandoverRejectModal = true;
+    }
+
+    private void OpenDisputedHandoverRejectModal(int id)
+    {
+        HandoverRejectTransactionId = id;
+        HandoverRejectGroupId = "";
+        HandoverRejectReason = "";
+        HandoverRejectionError = false;
+        IsRejectingDocumentation = false;
+        IsRejectingDisputedHandover = true;
+        ShowHandoverRejectModal = true;
+    }
+
+    private void CloseHandoverRejectModal()
+    {
+        ShowHandoverRejectModal = false;
+        HandoverRejectGroupId = "";
+        HandoverRejectTransactionId = null;
+        HandoverRejectionError = false;
+        IsRejectingDocumentation = false;
+        IsRejectingDisputedHandover = false;
+    }
+
+    private async Task ConfirmHandoverReject()
+    {
+        if (string.IsNullOrWhiteSpace(HandoverRejectReason))
+        {
+            HandoverRejectionError = true;
+            return;
+        }
+
+        if (IsProcessing) return;
+        IsProcessing = true;
+        try
+        {
+            string? err;
+            if (IsRejectingDocumentation)
+            {
+                if (HandoverRejectTransactionId.HasValue)
+                {
+                    err = await ApprovalService.RejectGiveawayDocumentationItemAsync(HandoverRejectTransactionId.Value, HandoverRejectReason, CurrentUserId, UserRole);
+                }
+                else
+                {
+                    err = await ApprovalService.RejectGiveawayDocumentationBatchAsync(HandoverRejectGroupId, HandoverRejectReason, CurrentUserId, UserRole);
+                }
+            }
+            else if (IsRejectingDisputedHandover)
+            {
+                err = await TransactionService.RejectDisputedHandoverReportAsync(HandoverRejectTransactionId!.Value, HandoverRejectReason, CurrentUserId);
+            }
+            else
+            {
+                if (HandoverRejectTransactionId.HasValue)
+                {
+                    err = await ApprovalService.RejectHandoverItemAsync(HandoverRejectTransactionId.Value, HandoverRejectReason, CurrentUserId, UserRole);
+                }
+                else
+                {
+                    err = await ApprovalService.RejectHandoverBatchAsync(HandoverRejectGroupId, HandoverRejectReason, CurrentUserId, UserRole);
+                }
+            }
+            if (err == null)
+            {
+                SuccessMessage = IsRejectingDocumentation 
+                    ? "Dokumentasi giveaway berhasil ditolak." 
+                    : IsRejectingDisputedHandover
+                        ? "Laporan keberatan user berhasil ditolak. Transaksi dikembalikan ke status menunggu konfirmasi penerimaan user."
+                        : "Serah terima berhasil ditolak.";
+                CloseHandoverRejectModal();
+                await LoadData();
+            }
+            else ErrorMessage = err;
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = (IsRejectingDocumentation ? "Terjadi kesalahan saat menolak dokumentasi: " : "Terjadi kesalahan saat menolak serah terima: ") + ex.Message;
+        }
+        finally
+        {
+            IsProcessing = false;
+        }
+    }
+
+    private async Task ApproveDocumentationBatch(string groupId)
+    {
+        if (IsProcessing) return;
+        IsProcessing = true;
+        ErrorMessage = null;
+        SuccessMessage = null;
+        try
+        {
+            var err = await ApprovalService.ApproveGiveawayDocumentationBatchAsync(groupId, CurrentUserId, UserRole);
+            if (err == null) SuccessMessage = "Dokumentasi giveaway berhasil disetujui.";
+            else ErrorMessage = err;
+            await LoadData();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = "Terjadi kesalahan saat menyetujui dokumentasi: " + ex.Message;
+        }
+        finally
+        {
+            IsProcessing = false;
+        }
+    }
+
+    private async Task ApproveDocumentationItem(int transactionId)
+    {
+        if (IsProcessing) return;
+        IsProcessing = true;
+        ErrorMessage = null;
+        SuccessMessage = null;
+        try
+        {
+            var err = await ApprovalService.ApproveGiveawayDocumentationItemAsync(transactionId, CurrentUserId, UserRole);
+            if (err == null) SuccessMessage = "Dokumentasi item giveaway berhasil disetujui.";
+            else ErrorMessage = err;
+            await LoadData();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = "Terjadi kesalahan saat menyetujui dokumentasi item: " + ex.Message;
+        }
+        finally
+        {
+            IsProcessing = false;
+        }
+    }
+
+    private async Task ApproveHandoverItem(int transactionId)
+    {
+        if (IsProcessing) return;
+        IsProcessing = true;
+        ErrorMessage = null;
+        SuccessMessage = null;
+        try
+        {
+            var err = await ApprovalService.ApproveHandoverItemAsync(transactionId, CurrentUserId, UserRole);
+            if (err == null) SuccessMessage = "Serah terima berhasil disetujui.";
+            else ErrorMessage = err;
+            await LoadData();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = "Terjadi kesalahan saat memproses serah terima: " + ex.Message;
+        }
+        finally
+        {
+            IsProcessing = false;
+        }
+    }
+
+    private async Task ApproveAllGroup(List<Transaction> items)
+    {
+        if (IsProcessing) return;
+        IsProcessing = true;
+        ErrorMessage = null;
+        SuccessMessage = null;
+
+        try
+        {
+            int successCount = 0;
+            var processedItems = new List<(Transaction item, string action, string? reason)>();
+            foreach (var item in items)
+            {
+                var err = await ApprovalService.ApproveAsync(item.id, null, CurrentUserId, UserRole, false);
+                if (err != null) ErrorMessage += $"Item {item.id}: {err} | ";
+                else 
+                {
+                    successCount++;
+                    processedItems.Add((item, "APPROVE", null));
+                }
+            }
+
+            if (processedItems.Any())
+            {
+                await TransactionNotificationService.NotifyBatchResultAsync(processedItems);
+            }
+
+            if (successCount > 0) SuccessMessage = $"{successCount} items approved.";
+            await LoadData();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = "Terjadi kesalahan saat menyetujui: " + ex.Message;
+        }
+        finally
+        {
+            IsProcessing = false;
+        }
+    }
+
+    private async Task ProcessBatch()
+    {
+        if (IsProcessing) return;
+        IsProcessing = true;
+        ErrorMessage = null;
+        SuccessMessage = null;
+
+        try
+        {
+            int successCount = 0;
+            List<KeyValuePair<int, string>> itemsToProcess;
+            
+            if (string.IsNullOrEmpty(GroupToProcess))
+            {
+                itemsToProcess = Decisions.ToList();
+            }
+            else
+            {
+                var groupItems = GroupedApprovals?.GetValueOrDefault(GroupToProcess);
+                if (groupItems == null) return;
+                itemsToProcess = Decisions.Where(d => groupItems.Any(i => i.id == d.Key)).ToList();
+            }
+
+            var processedItems = new List<(Transaction item, string action, string? reason)>();
+            foreach (var kvp in itemsToProcess)
+            {
+                var id = kvp.Key;
+                var action = kvp.Value;
+                var reason = Reasons.GetValueOrDefault(id, "");
+
+                if ((action == "REJECT" || action == "REVISE") && string.IsNullOrWhiteSpace(reason))
+                {
+                    ErrorMessage = "Isi alasan untuk semua barang yang ditolak atau direvisi.";
+                    return;
+                }
+
+                string? err = null;
+                if (action == "APPROVE") err = await ApprovalService.ApproveAsync(id, reason, CurrentUserId, UserRole, false);
+                else if (action == "REJECT") err = await ApprovalService.RejectAsync(id, reason, CurrentUserId, UserRole, false);
+                else if (action == "REVISE") err = await ApprovalService.RequestRevisionAsync(id, reason, CurrentUserId, UserRole, RevisedQuantities.GetValueOrDefault(id), RevisedPickupDates.GetValueOrDefault(id), false);
+
+                if (err != null) ErrorMessage += $"Item {id}: {err} | ";
+                else 
+                {
+                    successCount++;
+                    var item = GroupedApprovals?.Values.SelectMany(g => g).FirstOrDefault(x => x.id == id);
+                    if (item != null)
+                    {
+                        processedItems.Add((item, action, reason));
+                    }
+                }
+            }
+
+            if (processedItems.Any())
+            {
+                await TransactionNotificationService.NotifyBatchResultAsync(processedItems);
+            }
+
+            if (successCount > 0) SuccessMessage = $"{successCount} items processed.";
+            await LoadData();
+            ShowBatchConfirmModal = false;
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = "Terjadi kesalahan saat memproses permintaan: " + ex.Message;
+        }
+        finally
+        {
+            IsProcessing = false;
+        }
+    }
+
+    private async Task ProcessBatchReturns()
+    {
+        if (IsProcessing) return; // cegah klik ganda (mencegah operasi paralel di DbContext yang sama)
+        IsProcessing = true;
+        ErrorMessage = null;
+        SuccessMessage = null;
+
+        try
+        {
+            int successCount = 0;
+            foreach (var kvp in ReturnDecisions.ToList())
+            {
+                var id = kvp.Key;
+                var action = kvp.Value;
+                var reason = ReturnReasons.GetValueOrDefault(id, "");
+
+                string? err = null;
+                if (action == "APPROVE") err = await ReturnService.ApproveReturnAsync(id, CurrentUserId, UserRole);
+                else if (action == "REJECT") err = await ReturnService.RejectReturnAsync(id, reason, CurrentUserId, UserRole);
+
+                if (err != null) ErrorMessage += $"Return {id}: {err} | ";
+                else successCount++;
+            }
+
+            if (successCount > 0) SuccessMessage = $"{successCount} return requests processed.";
+            await LoadData();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = "Terjadi kesalahan saat memproses pengembalian: " + ex.Message;
+        }
+        finally
+        {
+            IsProcessing = false;
+        }
+    }
+
+    private async Task ApproveHandoverBatch(string groupId)
+    {
+        if (IsProcessing) return;
+        IsProcessing = true;
+        ErrorMessage = null;
+        SuccessMessage = null;
+        try
+        {
+            var err = await ApprovalService.ApproveHandoverBatchAsync(groupId, CurrentUserId, UserRole);
+            if (err == null) SuccessMessage = "Serah terima berhasil disetujui.";
+            else ErrorMessage = err;
+            await LoadData();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = "Terjadi kesalahan saat memproses serah terima: " + ex.Message;
+        }
+        finally
+        {
+            IsProcessing = false;
+        }
+    }
+
+    private async Task RejectHandoverBatch(string groupId)
+    {
+        if (string.IsNullOrWhiteSpace(HandoverRejectReason))
+        {
+            ErrorMessage = "Alasan penolakan wajib diisi.";
+            return;
+        }
+        if (IsProcessing) return;
+        IsProcessing = true;
+        try
+        {
+            var err = await ApprovalService.RejectHandoverBatchAsync(groupId, HandoverRejectReason, CurrentUserId, UserRole);
+            if (err == null)
+            {
+                SuccessMessage = "Serah terima berhasil ditolak.";
+                HandoverRejectGroupId = "";
+            }
+            else ErrorMessage = err;
+
+            await LoadData();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = "Terjadi kesalahan saat menolak serah terima: " + ex.Message;
+        }
+        finally
+        {
+            IsProcessing = false;
+        }
+    }
+
+    private async Task ApproveProfileRequest(int id)
+    {
+        if (IsProcessing) return;
+        IsProcessing = true;
+        ErrorMessage = null;
+        SuccessMessage = null;
+        try
+        {
+            string? err = await ProfileService.ApproveProfileRequestAsync(id, CurrentUserId);
+            if (err != null) ErrorMessage = err; else SuccessMessage = "Permintaan perubahan profil disetujui.";
+            await LoadData();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = "Terjadi kesalahan: " + ex.Message;
+        }
+        finally
+        {
+            IsProcessing = false;
+        }
+    }
+
+    private async Task RejectProfileRequest(int id)
+    {
+        if (IsProcessing) return;
+        IsProcessing = true;
+        ErrorMessage = null;
+        SuccessMessage = null;
+        try
+        {
+            string? err = await ProfileService.RejectProfileRequestAsync(id, CurrentUserId);
+            if (err != null) ErrorMessage = err; else SuccessMessage = "Permintaan perubahan profil ditolak.";
+            await LoadData();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = "Terjadi kesalahan: " + ex.Message;
+        }
+        finally
+        {
+            IsProcessing = false;
+        }
+    }
+
+    private static string GetApprovalStatusLabel(string? status) =>
+        status switch
+        {
+            "PENDING_STAFF_INVENTORY" => "WAITING STAFF INVENTORY",
+            "PENDING_ADMIN" => "WAITING ADMIN",
+            "PENDING_MANAGER" => "WAITING MANAGER",
+            "PENDING" => "WAITING ADMIN",
+            _ => status ?? "-"
+        };
+
+    private static string GetApprovalStatusClass(string? status) =>
+        "inline-flex items-center px-2 py-0.5 border border-[#fde68a] rounded-md text-[0.65rem] font-bold bg-[#fef3c7] text-[#92400e] uppercase tracking-wider";
+
+    private string GetHandoverStatusLabel(Transaction item)
+    {
+        if (item.status == WorkflowStatuses.WaitingHandover)
+        {
+            return TransactionService.HasStoredFiles(item.handover_photo) ? "Menunggu Dikirim" : "Menunggu Bukti";
+        }
+        return item.status switch
+        {
+            WorkflowStatuses.WaitingAdminHandover => "Menunggu Verifikasi",
+            WorkflowStatuses.Approved => "Disetujui",
+            _ => item.status ?? "-"
+        };
+    }
+
+    private string GetHandoverStatusClass(Transaction item)
+    {
+        if (item.status == WorkflowStatuses.WaitingHandover)
+        {
+            return TransactionService.HasStoredFiles(item.handover_photo)
+                ? "border-[#b8e8c0] bg-[#eef9f0] text-[#1a7a30]"
+                : "border-[#fde68a] bg-[#fef3c7] text-[#92400e]";
+        }
+        return item.status switch
+        {
+            WorkflowStatuses.WaitingAdminHandover => "border-[#bae6fd] bg-[#e0f2fe] text-[#1a6b8a]",
+            WorkflowStatuses.Approved => "border-[#b8e8c0] bg-[#eef9f0] text-[#1a7a30]",
+            _ => "border-gray-200 bg-gray-50 text-gray-500"
+        };
+    }
+    private async Task ProcessBatchRejectGroup(string groupId)
+    {
+        var groupItems = GroupedApprovals?.GetValueOrDefault(groupId);
+        if (groupItems != null)
+        {
+            foreach (var item in groupItems)
+            {
+                Decisions[item.id] = "REJECT";
+                if (!Reasons.ContainsKey(item.id)) Reasons[item.id] = "Ditolak oleh admin via batch action.";
+            }
+            OpenGroupConfirmModal(groupId);
+        }
+        await Task.CompletedTask;
+    }
+
+    private bool _disposed;
+
+    private async void DashboardUpdated()
+    {
+        if (_disposed) return;
+        try
+        {
+            await InvokeAsync(async () =>
+            {
+                if (_disposed) return;
+                await LoadData();
+                StateHasChanged();
+            });
+        }
+        catch (Exception)
+        {
+            // Prevent circuit crash from background dashboard refresh
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        DashboardState.OnDashboardUpdated -= DashboardUpdated;
+    }
+}

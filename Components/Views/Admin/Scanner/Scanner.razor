@@ -1,0 +1,319 @@
+@page "/scan"
+@page "/Scanner"
+@using Microsoft.AspNetCore.Components.Authorization
+@using UT_WMSDotnet.Models
+@using WMS_UnitedTracors_Blazor.Services
+@inject NavigationManager NavigationManager
+@inject TransactionService TransactionService
+@inject DivisionService DivisionService
+@inject IJSRuntime JSRuntime
+@inject AuthenticationStateProvider AuthStateProvider
+@implements IDisposable
+@rendermode InteractiveServer
+
+<PageTitle>Sistem Inventaris - Pindai Barcode</PageTitle>
+
+<LoadingOverlay IsVisible="IsSubmitting" Message="Memproses Transaksi Scanner..." SubMessage="Mohon tunggu sebentar..." />
+
+<div class="scanner-page-container">
+    @* Tombol Back *@
+    <button @onclick="GoBack" class="btn-back-nav">
+        <svg style="width: 1rem; height: 1rem;" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
+        </svg>
+        Kembali
+    </button>
+
+    @* Page Header *@
+    <div>
+        <h1 class="scanner-page-title">Scan <span class="brand-accent">Barcode</span></h1>
+        <div class="scanner-page-date">@DateTime.Now.ToString("dddd, dd MMMM yyyy")</div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(SuccessMessage))
+    {
+        <div class="alert-banner alert-success">
+            <svg style="width: 1rem; height: 1rem; flex-shrink: 0;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+            @SuccessMessage
+        </div>
+    }
+    
+    @if (!string.IsNullOrEmpty(ErrorMessage))
+    {
+        <div class="alert-banner alert-danger">
+            <svg style="width: 1rem; height: 1rem; flex-shrink: 0;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+            @ErrorMessage
+        </div>
+    }
+
+    @* Camera Scanner Card *@
+    <div class="camera-card">
+        <div class="camera-card-header">
+            <h2 class="camera-card-title">Pindai Barcode</h2>
+            <p class="camera-card-desc">Arahkan kamera ke barcode produk</p>
+        </div>
+
+        <div style="padding: 1rem;">
+            <div class="camera-viewport-box">
+                <video id="video" autoplay muted playsinline class="camera-video"></video>
+
+                <div class="camera-idle-overlay" id="cameraIdle">
+                    <svg style="width: 3rem; height: 3rem; stroke: #8a8780; stroke-width: 1.5; fill: none;" viewBox="0 0 24 24">
+                        <path d="M3 9V6a1 1 0 011-1h3M3 15v3a1 1 0 001 1h3M21 9V6a1 1 0 00-1-1h-3M21 15v3a1 1 0 01-1 1h-3M8 12h8"/>
+                    </svg>
+                    <p>Kamera belum aktif</p>
+                </div>
+
+                <div class="camera-scan-overlay" id="scanOverlay" style="display:none;">
+                    <div class="scan-frame">
+                        @* Corners *@
+                        <div class="corner-tl"></div>
+                        <div class="corner-tr"></div>
+                        <div class="corner-bl"></div>
+                        <div class="corner-br"></div>
+                        
+                        @* Scan Animated Line *@
+                        <div class="scan-laser-line"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="camera-card-actions">
+            <button id="startButton" class="btn-camera-start">
+                <span style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;">
+                    <svg style="width: 1rem; height: 1rem;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.069A1 1 0 0121 8.882V15.118a1 1 0 01-1.447.91L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                    Mulai Kamera
+                </span>
+            </button>
+            <button id="resetButton" class="btn-camera-stop" style="display:none;">
+                <span style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;">
+                    <svg style="width: 1rem; height: 1rem;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-6.219-8.56"/></svg>
+                    Stop Kamera
+                </span>
+            </button>
+        </div>
+    </div>
+
+    @* Transaction Form Card *@
+    <div class="form-card">
+        <div class="form-header-row">
+            <div style="display: flex; align-items: center; justify-content: space-between; width: 100%;">
+                <h2 class="form-title">Detail Transaksi</h2>
+                <span class="badge-scanned-feedback" id="scannedBadge" style="display:none;">
+                    <svg style="width: 0.875rem; height: 0.875rem;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                    Barcode terbaca
+                </span>
+            </div>
+        </div>
+
+        <div class="form-body-pad">
+            <EditForm Model="Model" OnValidSubmit="HandleSubmit" FormName="ScannerForm" id="transactionForm">
+                <AntiforgeryToken />
+                @* Type *@
+                <div class="field-block">
+                    <label class="field-label">Tipe Transaksi</label>
+                    <InputSelect @bind-Value="Model.Type" required class="form-select-box" style="cursor: pointer;">
+                        <option value="IN">STOCK IN</option>
+                        <option value="OUT">STOCK OUT</option>
+                    </InputSelect>
+                </div>
+
+                <!-- Dynamic Items Section -->
+                <div class="section-box">
+                    <div class="section-divider-title">Barang yang Diproses</div>
+                    <div id="itemsContainer" style="display: flex; flex-direction: column; gap: 0.75rem;">
+                        @for (int i = 0; i < Model.Items.Count; i++)
+                        {
+                            var index = i;
+                            <div class="item-row">
+                                <div class="item-sku-col">
+                                    <InputText @bind-Value="Model.Items[index].Sku" id="@($"sku-input-{index}")" class="form-input-box" style="font-family: monospace;" required placeholder="Scan/ketik SKU" />
+                                </div>
+                                <div class="item-qty-col">
+                                    <InputNumber @bind-Value="Model.Items[index].Quantity" class="form-input-box" style="text-align: center;" min="1" required placeholder="Qty" />
+                                </div>
+                                @if (Model.Items.Count > 1)
+                                {
+                                    <button type="button" class="btn-remove-row" @onclick="() => RemoveItemRow(index)">
+                                        <svg style="width: 1.25rem; height: 1.25rem;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                                    </button>
+                                }
+                            </div>
+                        }
+                    </div>
+                    <button type="button" class="btn-add-item-row" @onclick="AddItemRow">
+                        <svg style="width: 0.875rem; height: 0.875rem;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                        Tambah Barang Lain
+                    </button>
+                </div>
+
+                @* Notes *@
+                <div class="field-block">
+                    <label class="field-label">Catatan <span class="optional-note">(opsional)</span></label>
+                    <InputText @bind-Value="Model.Notes" placeholder="Misal: Ref Supplier / Work Order" class="form-input-box" />
+                </div>
+
+                @* Usage Fields (STOCK OUT) *@
+                @if (Model.Type == "OUT")
+                {
+                    <div id="usageFields">
+                        <div class="section-box">
+                            <div class="section-divider-title">Informasi Peminjaman</div>
+
+                            <div class="field-block">
+                                <label class="field-label">Nama Pemohon <span class="required-star">*</span></label>
+                                <InputText @bind-Value="Model.ApplicantName" placeholder="Nama lengkap" class="form-input-box" required />
+                            </div>
+
+                            <div class="field-block">
+                                <label class="field-label">NRP Pemohon <span class="required-star">*</span></label>
+                                <InputText @bind-Value="Model.ApplicantNrp" placeholder="Nomor NRP" class="form-input-box" style="font-family: monospace;" required />
+                            </div>
+
+                            <div class="field-block">
+                                <label class="field-label">Event / Program <span class="required-star">*</span></label>
+                                <InputText @bind-Value="Model.EventName" placeholder="Nama event atau program" class="form-input-box" required />
+                            </div>
+
+                            <div class="form-grid-2">
+                                <div>
+                                    <label class="field-label">Tanggal Event <span class="required-star">*</span></label>
+                                    <InputDate @bind-Value="Model.EventDate" min="@TodayDateString" class="form-input-box" required />
+                                </div>
+                                <div>
+                                    <label class="field-label">Division <span class="required-star">*</span></label>
+                                    <InputSelect @bind-Value="Model.DivisionId" class="form-select-box" style="cursor: pointer;" required>
+                                        <option value="">Pilih divisi</option>
+                                        @if (Divisions != null)
+                                        {
+                                            foreach (var div in Divisions)
+                                            {
+                                                <option value="@div.id">@div.name</option>
+                                            }
+                                        }
+                                    </InputSelect>
+                                </div>
+                            </div>
+
+                            <div style="margin-bottom: 0;">
+                                <label class="field-label">Dokumentasi (GDrive Link) <span class="required-star">*</span></label>
+                                <InputText @bind-Value="Model.DocumentationLink" placeholder="https://drive.google.com/..." class="form-input-box" required />
+                            </div>
+                        </div>
+                    </div>
+                }
+
+                <button type="submit" class="btn-submit-scanner" disabled="@IsSubmitting">
+                    @if(IsSubmitting) {
+                        <span style="animation: spin 1s linear infinite; display: inline-block; width: 1rem; height: 1rem; border: 2px solid #1a1a1a; border-top-color: transparent; border-radius: 9999px; margin-right: 0.5rem; vertical-align: middle;"></span>
+                    }
+                    Submit Request
+                </button>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+@code {
+    private UT_WMSDotnet.ViewModels.ScannerTransactionViewModel Model = new() { Type = "IN", Items = new List<UT_WMSDotnet.ViewModels.ScannerItemViewModel> { new UT_WMSDotnet.ViewModels.ScannerItemViewModel { Quantity = 1 } } };
+    private List<Division>? Divisions;
+    private string? SuccessMessage;
+    private string? ErrorMessage;
+    private bool IsSubmitting = false;
+    private string TodayDateString => DateTime.Today.ToString("yyyy-MM-dd");
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+        if (user.Identity == null || !user.Identity.IsAuthenticated)
+        {
+            NavigationManager.NavigateTo("/login");
+            return;
+        }
+
+        
+        if (!user.HasPermission(WMS_UnitedTracors_Blazor.Helpers.Permissions.ScannerUse))
+        {
+            NavigationManager.NavigateTo("/");
+            return;
+        }
+
+        Divisions = await DivisionService.GetAllDivisionsAsync();
+    }
+
+    private DotNetObjectReference<Scanner>? _objRef;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _objRef = DotNetObjectReference.Create(this);
+            await JSRuntime.InvokeVoidAsync("initScannerIndex", _objRef);
+        }
+    }
+
+    public void Dispose()
+    {
+        _objRef?.Dispose();
+    }
+
+    private void GoBack()
+    {
+        NavigationManager.NavigateTo("/");
+    }
+
+    private void AddItemRow()
+    {
+        Model.Items.Add(new UT_WMSDotnet.ViewModels.ScannerItemViewModel { Quantity = 1 });
+    }
+
+    private void RemoveItemRow(int index)
+    {
+        if (Model.Items.Count > 1)
+        {
+            Model.Items.RemoveAt(index);
+        }
+    }
+
+    [JSInvokable]
+    public void SetScannedSku(string sku)
+    {
+        var emptyItem = Model.Items.FirstOrDefault(i => string.IsNullOrEmpty(i.Sku));
+        if (emptyItem != null)
+        {
+            emptyItem.Sku = sku;
+        }
+        else
+        {
+            Model.Items.Add(new UT_WMSDotnet.ViewModels.ScannerItemViewModel { Sku = sku, Quantity = 1 });
+        }
+        StateHasChanged();
+    }
+
+    private async Task HandleSubmit()
+    {
+        IsSubmitting = true;
+        ErrorMessage = null;
+        SuccessMessage = null;
+
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var idClaim = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier);
+        int userId = int.Parse(idClaim?.Value ?? "0");
+
+        try
+        {
+            await TransactionService.ProcessScannerTransactionAsync(Model, userId);
+            SuccessMessage = "Transaksi berhasil diproses!";
+            Model = new() { Type = "IN", Items = new List<UT_WMSDotnet.ViewModels.ScannerItemViewModel> { new UT_WMSDotnet.ViewModels.ScannerItemViewModel { Quantity = 1 } } };
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+
+        IsSubmitting = false;
+    }
+}
+

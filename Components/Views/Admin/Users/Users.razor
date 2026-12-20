@@ -1,0 +1,349 @@
+@page "/User"
+@using UT_WMSDotnet.Models
+@using UT_WMSDotnet.ViewModels
+@using WMS_UnitedTracors_Blazor.Services
+@inject UserService UserService
+@inject DivisionService DivisionService
+@inject CategoryService CategoryService
+@inject AdminRoleService AdminRoleService
+@inject NavigationManager Navigation
+@using Microsoft.AspNetCore.Components.Authorization
+@using System.Security.Claims
+@inject AuthenticationStateProvider AuthStateProvider
+@inject IJSRuntime JSRuntime
+@rendermode InteractiveServer
+
+<PageTitle>Sistem Inventaris - Kelola Pengguna</PageTitle>
+
+<LoadingOverlay IsVisible="IsSubmitting" Message="@LoadingMessage" SubMessage="Mohon tunggu sebentar..." />
+
+<div class="users-page-container">
+    <div class="users-content-wrap">
+        
+        <div class="users-header-row">
+            <div>
+                <h2 class="users-header-title">
+                    Kelola Pengguna
+                </h2>
+                <p class="users-header-subtitle">Kelola akun pengguna, divisi, peran, dan akses kategori.</p>
+            </div>
+            @if (IsSuperAdmin)
+            {
+                <button type="button" @onclick="NavigateToCreate" class="btn-add-user">
+                    <svg style="width: 1rem; height: 1rem;" stroke="currentColor" fill="none" stroke-width="2" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    Add User
+                </button>
+            }
+        </div>
+
+        @if (!string.IsNullOrEmpty(SuccessMessage))
+        {
+            <div class="users-alert users-alert-success" role="alert">
+                <svg style="width: 1rem; height: 1rem; flex-shrink: 0;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                @SuccessMessage
+            </div>
+        }
+        @if (!string.IsNullOrEmpty(ErrorMessage))
+        {
+            <div class="users-alert users-alert-danger" role="alert">
+                <svg style="width: 1rem; height: 1rem; flex-shrink: 0;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                @ErrorMessage
+            </div>
+        }
+
+        <div class="users-card">
+            <div class="users-card-header">
+                <div>
+                    <h3 class="users-card-title">Daftar Pengguna</h3>
+                    <p class="users-card-subtitle">Daftar akun pengguna yang terdaftar di sistem.</p>
+                </div>
+            </div>
+
+            <!-- Desktop Table View -->
+            <div class="users-table-desktop">
+                <table class="users-table">
+                    <thead>
+                        <tr class="users-thead-tr">
+                            <th class="users-th" style="width: 2.5rem; text-align: center;">#</th>
+                            <th class="users-th">Name</th>
+                            <th class="users-th">NRP</th>
+                            <th class="users-th">Email</th>
+                            <th class="users-th" style="width: 4rem; text-align: center;">Poin</th>
+                            <th class="users-th">Division</th>
+                            <th class="users-th">Role</th>
+                            <th class="users-th">Category Scope</th>
+                            <th class="users-th" style="width: 7rem; text-align: right;">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (UsersList == null || !UsersList.Any())
+                        {
+                            <tr>
+                                <td colspan="9" style="padding: 3rem 1.25rem; text-align: center; color: #6b7280; font-size: 0.875rem;">
+                                    No users found.
+                                </td>
+                            </tr>
+                        }
+                        else
+                        {
+                            int index = (CurrentPage - 1) * 10;
+                            foreach (var user in UsersList)
+                            {
+                                index++;
+                                <tr class="users-tr">
+                                    <td class="users-td users-td-index">@index</td>
+                                    <td class="users-td users-td-name">@user.name</td>
+                                    <td class="users-td users-td-nrp">@(string.IsNullOrEmpty(user.nrp) ? "-" : user.nrp)</td>
+                                    <td class="users-td users-td-email">@user.email</td>
+                                    <td class="users-td users-td-points">@user.poin</td>
+                                    <td class="users-td users-td-division">@(user.Division?.name ?? "--")</td>
+                                    <td class="users-td" style="white-space: nowrap;">
+                                        @{
+                                            string roleClass = "default";
+                                            if (user.role == "superadmin" || string.Equals(user.role, "Super Admin", StringComparison.OrdinalIgnoreCase)) { roleClass = "superadmin"; }
+                                            else if (user.role == "manager") { roleClass = "manager"; }
+                                            else if (user.role == "admin") { roleClass = "admin"; }
+                                        }
+                                        <span class="role-badge @roleClass">
+                                            @((user.role ?? "").ToUpper())
+                                        </span>
+                                    </td>
+                                    <td class="users-td">
+                                        <div style="display: flex; flex-wrap: wrap; gap: 0.25rem; align-items: center;">
+                                            @if (UserCategoryMap.TryGetValue(user.id, out var catNames) && catNames.Any())
+                                            {
+                                                foreach (var name in catNames)
+                                                {
+                                                    <span class="scope-pill">
+                                                        @name
+                                                    </span>
+                                                }
+                                            }
+                                            else
+                                            {
+                                                <span class="scope-pill">
+                                                    All Categories (Global)
+                                                </span>
+                                            }
+                                        </div>
+                                    </td>
+                                    <td class="users-td" style="white-space: nowrap;">
+                                        <div class="users-action-flex">
+                                            @if (IsAdmin)
+                                            {
+                                                <button type="button" @onclick="() => NavigateToEdit(user.id)" class="btn-action-edit">
+                                                    Edit
+                                                </button>
+                                                @if (CurrentUserId != user.id)
+                                                {
+                                                    <button type="button" @onclick="() => DeleteUser(user.id)" class="btn-action-delete">
+                                                        Delete
+                                                    </button>
+                                                }
+                                            }
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Mobile Card View -->
+            <div class="users-mobile-list">
+                @if (UsersList == null || !UsersList.Any())
+                {
+                    <div style="padding: 4rem 1.5rem; text-align: center; background-color: #ffffff; border-radius: 0.75rem; border: 1px solid var(--ut-border, #e5e3dc); color: #6b7280; font-size: 0.875rem;">
+                        No users found.
+                    </div>
+                }
+                else
+                {
+                    int index = (CurrentPage - 1) * 10;
+                    foreach (var user in UsersList)
+                    {
+                        index++;
+                        <div class="user-mobile-card">
+                            <div class="mobile-card-top">
+                                <div>
+                                    <span style="font-size: 0.75rem; color: #9ca3af; font-weight: 700;">#@index</span>
+                                    <h4 style="font-size: 0.875rem; font-weight: 600; color: var(--ut-dark, #1a1a1a); margin: 0.125rem 0 0 0;">@user.name</h4>
+                                    <p style="font-size: 0.75rem; color: #6b7280; margin: 0;">@user.email</p>
+                                    @if (!string.IsNullOrEmpty(user.nrp))
+                                    {
+                                        <p style="font-size: 0.7rem; color: #9ca3af; font-family: monospace; margin: 0.125rem 0 0 0;">NRP: @user.nrp</p>
+                                    }
+                                </div>
+                                @{
+                                    string roleClass = "default";
+                                    if (user.role == "superadmin" || string.Equals(user.role, "Super Admin", StringComparison.OrdinalIgnoreCase)) { roleClass = "superadmin"; }
+                                    else if (user.role == "manager") { roleClass = "manager"; }
+                                    else if (user.role == "admin") { roleClass = "admin"; }
+                                }
+                                <span class="role-badge @roleClass">
+                                    @((user.role ?? "").ToUpper())
+                                </span>
+                            </div>
+                            <div class="mobile-card-meta-grid">
+                                <div>
+                                    <span style="color: #9ca3af; font-weight: 500;">Poin:</span>
+                                    <span style="font-weight: 700; color: var(--ut-gold, #e8a000); margin-left: 0.25rem;">@user.poin</span>
+                                </div>
+                                <div>
+                                    <span style="color: #9ca3af; font-weight: 500;">Division:</span>
+                                    <span style="font-weight: 600; color: #374151; margin-left: 0.25rem;">@(user.Division?.name ?? "--")</span>
+                                </div>
+                            </div>
+                            <div class="mobile-card-scope">
+                                <span style="color: #9ca3af; font-weight: 500; display: block; margin-bottom: 0.25rem;">Category Scope:</span>
+                                <div style="display: flex; flex-wrap: wrap; gap: 0.25rem;">
+                                    @if (UserCategoryMap.TryGetValue(user.id, out var catNames) && catNames.Any())
+                                    {
+                                        foreach (var name in catNames)
+                                        {
+                                            <span class="scope-pill">
+                                                @name
+                                            </span>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <span class="scope-pill">
+                                            All Categories (Global)
+                                        </span>
+                                    }
+                                </div>
+                            </div>
+                            
+                            @if (IsAdmin)
+                            {
+                                <div class="mobile-card-actions">
+                                    <button type="button" @onclick="() => NavigateToEdit(user.id)" class="mobile-btn-edit">
+                                        Edit
+                                    </button>
+                                    @if (CurrentUserId != user.id)
+                                    {
+                                        <button type="button" @onclick="() => DeleteUser(user.id)" class="mobile-btn-delete">
+                                            Delete
+                                        </button>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                }
+            </div>
+            
+            @if (TotalPages > 1)
+            {
+                <div class="users-pagination">
+                    <span style="font-size: 0.75rem; color: #8a8880;">Halaman @CurrentPage dari @TotalPages</span>
+                    <div style="display: flex; gap: 0.5rem;">
+                        <button disabled="@(CurrentPage == 1)" @onclick="() => LoadData(CurrentPage - 1)" class="btn-pagination">Prev</button>
+                        <button disabled="@(CurrentPage == TotalPages)" @onclick="() => LoadData(CurrentPage + 1)" class="btn-pagination">Next</button>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private List<User>? UsersList;
+    private Dictionary<int, List<string>> UserCategoryMap = new();
+    
+    private int CurrentPage = 1;
+    private int TotalPages = 1;
+    
+    private string? ErrorMessage;
+    private string? SuccessMessage;
+    private bool IsAdmin = false;
+    private bool IsSuperAdmin = false;
+    private int CurrentUserId = 0;
+    private bool IsSubmitting = false;
+    private string LoadingMessage = "Memuat data...";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+        if (user.Identity != null && user.Identity.IsAuthenticated)
+        {
+            if (int.TryParse(user.FindFirst(ClaimTypes.NameIdentifier)?.Value, out int id))
+                CurrentUserId = id;
+            IsAdmin = user.HasPermission(WMS_UnitedTracors_Blazor.Helpers.Permissions.UsersManage);
+            IsSuperAdmin = user.HasPermission(WMS_UnitedTracors_Blazor.Helpers.Permissions.RolesManage);
+        }
+
+        await LoadData(1);
+    }
+
+    private async Task LoadData(int page)
+    {
+        IsSubmitting = true;
+        LoadingMessage = "Memuat data pengguna...";
+        StateHasChanged();
+        try
+        {
+            CurrentPage = page;
+            var result = await UserService.GetUsersAsync("", CurrentPage, 10);
+            UsersList = result.Users;
+            TotalPages = result.TotalPages;
+
+            if (UsersList != null && UsersList.Any())
+            {
+                UserCategoryMap = await AdminRoleService.GetUserCategoryNamesMapAsync(UsersList.Select(u => u.id).ToList());
+            }
+        }
+        finally
+        {
+            IsSubmitting = false;
+        }
+    }
+
+    private void NavigateToCreate()
+    {
+        Navigation.NavigateTo("/User/Create");
+    }
+
+    private void NavigateToEdit(int id)
+    {
+        Navigation.NavigateTo($"/User/Edit/{id}");
+    }
+
+    private async Task DeleteUser(int id)
+    {
+        bool confirmed = await JSRuntime.InvokeAsync<bool>("confirm", "Apakah Anda yakin ingin menghapus user ini?");
+        if (!confirmed) return;
+
+        ErrorMessage = null;
+        SuccessMessage = null;
+        IsSubmitting = true;
+        LoadingMessage = "Menghapus akun pengguna...";
+        StateHasChanged();
+
+        try
+        {
+            var error = await UserService.DeleteUserAsync(id, CurrentUserId);
+            if (error != null)
+            {
+                ErrorMessage = error;
+            }
+            else
+            {
+                SuccessMessage = "User berhasil dihapus.";
+                await LoadData(CurrentPage);
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = "Gagal menghapus user: " + ex.Message;
+        }
+        finally
+        {
+            IsSubmitting = false;
+        }
+    }
+}
+

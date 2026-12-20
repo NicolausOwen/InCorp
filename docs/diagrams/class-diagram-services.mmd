@@ -1,0 +1,289 @@
+classDiagram
+    direction TB
+
+    class ApplicationDbContext {
+        <<DbContext>>
+        +DbSet Users
+        +DbSet Products
+        +DbSet ProductVariants
+        +DbSet Transactions
+        +DbSet StockLogs
+        +DbSet AdminRoles
+        +DbSet UserAdminRoles
+        +DbSet ProfileRequests
+        +DbSet Categories
+        +DbSet Divisions
+        +DbSet Locations
+        +DbSet Units
+        +DbSet CorpuAssets
+        +DbSet CorpuAssetAssignments
+        +DbSet PasswordResetTokens
+        +DbSet SessionCaches
+        +DbSet DataProtectionKeys
+    }
+
+    %% ===================== IDENTITY =====================
+    class AuthService {
+        +LoginAsync(email, password) ClaimsPrincipal
+        +MicrosoftLoginAsync(email, name) ClaimsPrincipal
+        +CreateClaimsPrincipalAsync(context, user) ClaimsPrincipal
+    }
+    class ProfileService {
+        +GetUserProfileAsync(userId) User
+        +HasPendingProfileRequestAsync(userId) bool
+        +SubmitProfileRequestAsync(userId, model) string
+        +ChangePasswordAsync(userId, model) string
+        +DeleteAccountAsync(userId, password) string
+        +CompleteFirstLoginAsync(userId, name, nrp, divisionId, newPassword) string
+        +ApproveProfileRequestAsync(id, currentUserId) string
+        +RejectProfileRequestAsync(id, currentUserId) string
+    }
+    class UserService {
+        +GetUserByIdAsync(id) User
+        +GetUsersAsync(search, page, pageSize)
+        +CreateUserAsync(model) string
+        +UpdateUserAsync(id, model, currentUserId, role) string
+        +DeleteUserAsync(id, currentUserId) string
+    }
+    class AdminRoleService {
+        +GetAdminRolesAsync()
+        +CreateAdminRoleAsync(model, createdBy) string
+        +UpdateAdminRoleAsync(id, model, updatedBy) string
+        +DeleteAdminRoleAsync(id) string
+        +AssignUserToRoleAsync(roleId, userId, categoryIds, createdBy) string
+        +RemoveUserFromRoleAsync(roleId, userId, categoryId) string
+        +UpdateRolePermissionsAsync(roleId, permissions, updatedBy) string
+        +GetUserPermissionsAsync(userId) HashSet
+        +SaveUserCategoryAssignmentsAsync(userId, roleName, categoryIds, updatedBy) string
+    }
+    class PasswordResetService {
+        +RequestPasswordResetAsync(email, baseUri)
+        +ValidateTokenAsync(token)
+        +ResetPasswordWithTokenAsync(token, newPassword)
+    }
+    class Permissions {
+        <<static>>
+        +Catalog List~Def~
+        +All string[]
+        +Resolve(roleName, permissionsJson) HashSet
+        +LegacyRoleDefaults(role) List
+    }
+
+    %% ===================== CATALOG =====================
+    class ProductService {
+        +GetProductsAsync(category, search, page, pageSize)
+        +GetCatalogProductsAsync()
+        +GetProductByIdAsync(id) Product
+        +CreateProductAsync(model) string
+        +UpdateProductAsync(id, model) string
+        +DeleteProductAsync(id) bool
+        +ToggleProductVisibilityAsync(id, isHidden) bool
+        +ToggleVariantVisibilityAsync(variantId, isHidden) bool
+    }
+    class CategoryService {
+        +GetCategoriesAsync(page, pageSize)
+        +CreateCategoryAsync(model) string
+        +UpdateCategoryAsync(id, model) string
+        +DeleteCategoryAsync(id) bool
+    }
+    class LocationService {
+        +GetLocationsAsync(page, pageSize)
+        +CreateLocationAsync(model) string
+        +UpdateLocationAsync(id, model) string
+        +DeleteLocationAsync(id) bool
+    }
+    class UnitService {
+        +GetUnitsAsync(page, pageSize)
+        +CreateUnitAsync(model) string
+        +UpdateUnitAsync(id, model) string
+        +DeleteUnitAsync(id) bool
+    }
+    class DivisionService {
+        +GetAllDivisionsAsync() List
+        +GetDivisionsAsync(page, pageSize)
+        +CreateDivisionAsync(model) string
+        +UpdateDivisionAsync(id, model) string
+        +DeleteDivisionAsync(id) bool
+    }
+    class CorpuAssetService {
+        +GetAssetsAsync(search, status, categoryId) List
+        +CreateAssetAsync(asset) string
+        +UpdateAssetAsync(asset) string
+        +AssignAssetAsync(assetId, userId, customName, assignedBy) string
+        +ReturnAssetAsync(assetId, finalCondition, notes) string
+        +ImportAssetsFromCsvAsync(stream)
+        +GetAssignmentHistoryAsync(assetId) List
+    }
+
+    %% ===================== TRANSACTIONS =====================
+    class CartService {
+        +IReadOnlyList~CartItem~ Items
+        +AddToCart(item)
+        +RemoveItem(item)
+        +ClearCart()
+        +GetTotalCredit() int
+    }
+    class CartItem {
+        +string Sku
+        +string Name
+        +int Quantity
+        +string RequestType
+        +int BaseCredit
+        +int MaxStock
+        +string UnitName
+        +int ProductVariantId
+        +string VariantColor
+        +string VariantSize
+    }
+    class TransactionService {
+        +StoreTransactionAsync(model, currentUserId) string
+        +GetHistoryAsync()
+        +GetTransactionsByGroupIdAsync(groupId) List
+        +ConfirmHandoverAsync() string
+        +SubmitHandoverAsync(transactionIds) string
+        +ConfirmHandoverReceiptByUserAsync(groupId, userId, isApproved, reason) string
+        +SubmitGiveawayDocumentationAsync() string
+        +UpdateRevisionAsync(id, model) string
+        +CancelRevisionAsync(id) string
+        +DeleteTransactionAsync(id) string
+        +ProcessScannerTransactionAsync(model, userId)
+        +GetDamagedGoodsAsync(search)
+    }
+    class ApprovalService {
+        +GetApprovalsAsync(userId, role)
+        +ApproveAsync(id, notes, userId, role) string
+        +RejectAsync(id, reason, userId, role) string
+        +RequestRevisionAsync(id, reason, userId, role) string
+        +ConfirmHandoverBySiAsync(groupId, userId, isApproved, reason) string
+        +ApproveHandoverBatchAsync(groupId, userId, role) string
+        +RejectHandoverBatchAsync(groupId, reason, userId, role) string
+        +ApproveGiveawayDocumentationBatchAsync(groupId, userId, role) string
+        +RejectGiveawayDocumentationBatchAsync(groupId, reason, userId, role) string
+    }
+    class ReturnService {
+        +ReturnItemAsync(model, asDraft) string
+        +SubmitReturnDraftAsync(id) string
+        +CancelReturnDraftAsync(id) string
+        +SubmitReturnBatchAsync(groupId) string
+        +ApproveReturnAsync(id, userId, role) string
+        +RejectReturnAsync(id, reason, userId, role) string
+        +ForceReturnTransactionAsync(id, qty, status, reason, adminId) string
+    }
+    class TrackingService {
+        +GetTrackingDataAsync() List~Transaction~
+    }
+    class HandoverMaintenance {
+        <<static>>
+        +AutoConfirmExpiredAsync(context) int
+    }
+    class DashboardService {
+        +GetDashboardDataAsync(category, search, page, pageSize) DashboardData
+        +GetActiveBorrowsAsync(userId, role) List~Transaction~
+        +GetUserActionItemsAsync(userId, user) List~ActionItemModel~
+    }
+    class DashboardStateService {
+        <<singleton>>
+        +Action OnDashboardUpdated
+        +NotifyDashboardUpdated()
+    }
+
+    %% ===================== REPORTS =====================
+    class ReportService {
+        +GetSummaryAsync(start, end)
+        +GetReportDataAsync(type, requestType, start, end)
+        +GetExecutiveSummaryAsync(start, end)
+        +GetTransactionsForReportAsync(start, end, filterType) List
+    }
+    class PdfReportService {
+        +GeneratePeminjamanReport(transactions, start, end, path) byte[]
+        +GenerateRequestReport(transactions, start, end, path) byte[]
+        +GenerateAdjustReport(transactions, start, end, path) byte[]
+    }
+    class PdfReceiptService {
+        +GenerateReceiptRequest(items, path) byte[]
+        +GenerateReceiptApproval(items, path) byte[]
+        +GenerateReceiptHandover(items, path) byte[]
+        +GenerateReceiptDocumentation(items, path) byte[]
+        +GenerateReturnReceipt(items, path) byte[]
+    }
+
+    %% ===================== INFRASTRUCTURE =====================
+    class IEmailService {
+        <<interface>>
+        +SendEmailAsync(toEmail, subject, body)
+        +SendEmailToMultipleAsync(toEmails, subject, body)
+    }
+    class EmailService {
+        -SmtpSettings settings
+        +SendEmailAsync(toEmail, subject, body)
+        +SendEmailToMultipleAsync(toEmails, subject, body)
+    }
+    class SmtpSettings {
+        +string Host
+        +int Port
+        +bool EnableSsl
+        +string Username
+        +string Password
+        +string FromEmail
+        +string FromName
+    }
+    class TransactionNotificationService {
+        +NotifyRequestCreatedAsync(transactions, model, requesterId)
+        +NotifyNextApproversAsync(context, transactions, nextStage)
+        +NotifyUserAsync(transaction, subject, message)
+        +NotifyBatchResultAsync(items)
+        +NotifyRequestResubmittedAsync(transaction, groupItems)
+        +GetApproverEmailsForCategoryAndPermissionAsync()$
+        +GetEmailTemplate(title, message)$ string
+    }
+    class EfDistributedCache {
+        +GetAsync(key) byte[]
+        +SetAsync(key, value, options)
+        +RefreshAsync(key)
+        +RemoveAsync(key)
+    }
+    class IDistributedCache {
+        <<interface>>
+    }
+
+    %% ===================== RELATIONSHIPS =====================
+    IEmailService <|.. EmailService
+    IDistributedCache <|.. EfDistributedCache
+    EmailService --> SmtpSettings
+    CartService o-- CartItem
+
+    AuthService ..> ApplicationDbContext
+    AuthService ..> Permissions
+    ProfileService ..> ApplicationDbContext
+    ProfileService ..> DashboardStateService
+    UserService ..> ApplicationDbContext
+    AdminRoleService ..> ApplicationDbContext
+    AdminRoleService ..> Permissions
+    PasswordResetService ..> ApplicationDbContext
+    PasswordResetService ..> IEmailService
+
+    ProductService ..> ApplicationDbContext
+    CategoryService ..> ApplicationDbContext
+    LocationService ..> ApplicationDbContext
+    UnitService ..> ApplicationDbContext
+    DivisionService ..> ApplicationDbContext
+    CorpuAssetService ..> ApplicationDbContext
+    CorpuAssetService ..> TransactionNotificationService
+
+    TransactionService ..> ApplicationDbContext
+    TransactionService ..> TransactionNotificationService
+    TransactionService ..> DashboardStateService
+    ApprovalService ..> ApplicationDbContext
+    ApprovalService ..> TransactionNotificationService
+    ApprovalService ..> DashboardStateService
+    ReturnService ..> ApplicationDbContext
+    ReturnService ..> TransactionNotificationService
+    ReturnService ..> DashboardStateService
+    TrackingService ..> ApplicationDbContext
+    DashboardService ..> ApplicationDbContext
+    HandoverMaintenance ..> ApplicationDbContext
+    ReportService ..> ApplicationDbContext
+
+    TransactionNotificationService ..> ApplicationDbContext
+    TransactionNotificationService ..> IEmailService
+    EfDistributedCache ..> ApplicationDbContext

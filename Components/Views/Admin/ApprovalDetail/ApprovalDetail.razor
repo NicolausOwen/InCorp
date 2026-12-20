@@ -1,0 +1,659 @@
+@page "/approval-detail/{GroupId}"
+@using Microsoft.AspNetCore.Components.Authorization
+@using System.Security.Claims
+@using UT_WMSDotnet.Models
+@using WMS_UnitedTracors_Blazor.Helpers
+@using WMS_UnitedTracors_Blazor.Services
+@implements IDisposable
+@inject ApprovalService ApprovalService
+@inject TransactionNotificationService TransactionNotificationService
+@inject DashboardStateService DashboardState
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider AuthStateProvider
+@rendermode InteractiveServer
+
+<PageTitle>Sistem Inventaris - Detail Persetujuan</PageTitle>
+
+<LoadingOverlay IsVisible="IsProcessing" Message="@LoadingMessage" SubMessage="Mohon tunggu sebentar..." />
+<ProductDetailModal @ref="productDetailModal" />
+
+<div class="approval-detail-page">
+    <div class="detail-container">
+        <!-- Back Button -->
+        <button @onclick="GoBack" class="back-btn">
+            <svg class="back-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
+            Kembali ke Persetujuan
+        </button>
+
+        @if (IsLoading)
+        {
+            <div class="detail-empty-box">Memuat detail permohonan...</div>
+        }
+        else if (GroupItems == null || !GroupItems.Any())
+        {
+            <div class="detail-empty-box">Permohonan tidak ditemukan.</div>
+        }
+        else
+        {
+            var firstItem = GroupItems.First();
+            var isGiveaway = firstItem.request_type == "GIVEAWAY";
+            var badgeClass = isGiveaway ? "bg-[#eef9f0] border border-[#d8eadb] text-[#1a7a30]" : "bg-[#eef6fd] border border-[#d9e6f3] text-[#1a6b8a]";
+
+            <div class="detail-card">
+                <!-- Details Header -->
+                <div class="detail-header">
+                    <div class="min-w-0">
+                        <div class="detail-header-meta">
+                            <span class="detail-req-id">
+                                @((firstItem.request_type == "BORROW" ? "BRW" : "GWY") + "-" + firstItem.id.ToString("D3"))
+                            </span>
+                            <h2 class="detail-title">@(firstItem.event_name ?? "-")</h2>
+                            <span class="detail-count-badge @badgeClass">@GroupItems.Count Barang</span>
+                        </div>
+                        <div class="detail-created-at">
+                            Dibuat pada @firstItem.created_at.ToString("dd MMM yyyy HH:mm") WIB
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Info Grid (applicant info details) -->
+                <div class="info-grid">
+                    <!-- Pemohon -->
+                    <div class="info-card">
+                        <span class="info-label">Pemohon</span>
+                        <span class="info-value">@(firstItem.applicant_name ?? firstItem.Requester?.name ?? "-")</span>
+                        <span class="info-subvalue">NRP: @(firstItem.applicant_nrp ?? "-")</span>
+                    </div>
+                    
+                    <!-- Event -->
+                    <div class="info-card">
+                        <span class="info-label">Kegiatan / Program</span>
+                        <span class="info-value">@(firstItem.event_name ?? "-")</span>
+                        <span class="info-subvalue info-date-highlight">@(firstItem.event_date.HasValue ? (firstItem.event_end_date.HasValue && firstItem.event_end_date.Value.Date > firstItem.event_date.Value.Date ? $"{firstItem.event_date.Value:dd MMM yyyy} s/d {firstItem.event_end_date.Value:dd MMM yyyy}" : firstItem.event_date.Value.ToString("dd MMM yyyy")) : "-")</span>
+                    </div>
+                    
+                    <!-- Division -->
+                    <div class="info-card">
+                        <span class="info-label">Divisi</span>
+                        <span class="info-value">@(firstItem.Division?.name ?? "-")</span>
+                    </div>
+
+                    @if (firstItem.request_type == "BORROW")
+                    {
+                        <!-- Rentang Peminjaman -->
+                        <div class="info-card">
+                            <span class="info-label">Rentang Pinjam</span>
+                            <span class="info-value">
+                                @(firstItem.borrow_start_date?.ToString("dd MMM") ?? "-") - @(firstItem.expected_return_date?.ToString("dd MMM yyyy") ?? "-")
+                            </span>
+                        </div>
+                    }
+
+                    @if (!string.IsNullOrEmpty(firstItem.notes))
+                    {
+                        <!-- Catatan Pemohon -->
+                        <div class="info-card info-card-notes">
+                            <span class="info-label text-amber-700">Catatan Pemohon</span>
+                            <span class="info-notes-quote" title="@firstItem.notes">"@firstItem.notes"</span>
+                        </div>
+                    }
+                </div>
+
+                <!-- Timeline & Flow section -->
+                <!-- HORIZONTAL (DESKTOP) -->
+                <div class="desktop-timeline timeline-box">
+                    <h4 class="timeline-title">
+                        <svg class="w-4 h-4 text-[#e8a000]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+                        Linimasa & Alur Persetujuan
+                    </h4>
+                    
+                    <div class="timeline-scroll-wrapper custom-scrollbar">
+                        @{ var steps = TransactionPresentation.GetGroupSteps(GroupItems, TimelineContext.Approval); }
+                        <div class="timeline-horizontal-track">
+                            <!-- Horizontal connecting line -->
+                            <div class="timeline-connecting-line"></div>
+
+                            @for (int i = 0; i < steps.Count; i++)
+                            {
+                                var step = steps[i];
+                                <div class="timeline-step-col">
+                                    <!-- Circle indicator wrapper -->
+                                    <div class="timeline-dot-circle @(step.Status == "DONE" ? "done" : step.Status == "ACTIVE" ? "active" : step.Status == "WARNING" ? "warning" : "")">
+                                        @if (step.Status == "DONE") {
+                                            <div class="w-full h-full rounded-full bg-[#1a7a30] flex items-center justify-center shrink-0">
+                                                <svg class="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/></svg>
+                                            </div>
+                                        } else if (step.Status == "ACTIVE") {
+                                            <span class="relative flex h-3 w-3 items-center justify-center">
+                                                <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
+                                                <span class="relative inline-flex rounded-full h-3 w-3 bg-blue-600"></span>
+                                            </span>
+                                        } else if (step.Status == "WARNING") {
+                                            <div class="w-full h-full rounded-full bg-[#d94040] flex items-center justify-center shrink-0">
+                                                <svg class="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                                            </div>
+                                        } else {
+                                            <div class="w-2 h-2 rounded-full bg-gray-300"></div>
+                                        }
+                                    </div>
+                                    <!-- Text Info -->
+                                    <div class="timeline-step-content">
+                                        <span class="timeline-step-name @(step.Status == "DONE" ? "text-[#1a7a30]" : step.Status == "ACTIVE" ? "text-blue-600" : step.Status == "WARNING" ? "text-[#d94040]" : "text-gray-500")">@step.Name</span>
+                                        <span class="timeline-step-desc">
+                                            @if (step.Status == "DONE" && step.CompletedAt.HasValue) {
+                                                <span>@(string.IsNullOrEmpty(step.ApproverName) ? "Selesai:" : $"Reviewed By {step.ApproverName} pada")</span>
+                                            } else if (step.Status == "DONE") {
+                                                <span>@(string.IsNullOrEmpty(step.ApproverName) ? "Selesai" : $"Reviewed By {step.ApproverName}")</span>
+                                            } else if (step.Status == "ACTIVE") {
+                                                <span>Diproses</span>
+                                            } else if (step.Status == "WARNING") {
+                                                <span class="text-amber-600 font-semibold">Revisi @(string.IsNullOrEmpty(step.ApproverName) ? "" : $"oleh {step.ApproverName}")</span>
+                                            } else if (step.Status == "DANGER") {
+                                                <span class="text-rose-600 font-semibold">Ditolak @(string.IsNullOrEmpty(step.ApproverName) ? "" : $"oleh {step.ApproverName}")</span>
+                                            } else {
+                                                <span>Sedang diproses</span>
+                                            }
+                                        </span>
+                                        @if (!string.IsNullOrEmpty(step.SubLabel)) {
+                                            <span class="timeline-step-desc">@step.SubLabel</span>
+                                        }
+
+                                        @if (step.CompletedAt.HasValue) {
+                                            <span class="timeline-step-time">
+                                                <span>@step.CompletedAt.Value.ToString("dd MMM yyyy")</span>
+                                                <span class="flex items-center gap-1"><svg class="w-3 h-3 text-gray-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0"/></svg>@step.CompletedAt.Value.ToString("HH:mm")</span>
+                                            </span>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+
+                <!-- VERTICAL (MOBILE) -->
+                <div class="mobile-timeline timeline-box">
+                    <h4 class="timeline-title">
+                        <svg class="w-4 h-4 text-[#e8a000]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+                        Linimasa & Alur Persetujuan
+                    </h4>
+                    <div class="timeline-vertical-track">
+                        <!-- Vertical connecting line -->
+                        <div class="timeline-vertical-line"></div>
+
+                        @{ var stepsMobile = steps; }
+                        @for (int i = 0; i < stepsMobile.Count; i++)
+                        {
+                            var step = stepsMobile[i];
+                            <div class="timeline-vertical-step">
+                                <!-- Circle indicator wrapper -->
+                                <div class="w-4 h-4 flex items-center justify-center shrink-0 mt-0.5 bg-white border rounded-full z-10
+                                    @(step.Status == "DONE" ? "border-emerald-600" :
+                                      step.Status == "ACTIVE" ? "border-blue-600 animate-pulse" :
+                                      step.Status == "WARNING" ? "border-rose-600" :
+                                      "border-gray-300")">
+                                    @if (step.Status == "DONE") {
+                                        <div class="w-full h-full rounded-full bg-[#1a7a30] flex items-center justify-center shrink-0">
+                                            <svg class="w-2.5 h-2.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/></svg>
+                                        </div>
+                                    } else if (step.Status == "ACTIVE") {
+                                        <span class="relative flex h-2 w-2 items-center justify-center">
+                                            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
+                                            <span class="relative inline-flex rounded-full h-2 w-2 bg-blue-600"></span>
+                                        </span>
+                                    } else if (step.Status == "WARNING") {
+                                        <div class="w-full h-full rounded-full bg-[#d94040] flex items-center justify-center shrink-0">
+                                            <svg class="w-2.5 h-2.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                                        </div>
+                                    } else {
+                                        <div class="w-1.5 h-1.5 rounded-full bg-gray-300"></div>
+                                    }
+                                </div>
+                                <!-- Text Info -->
+                                <div class="flex flex-col min-w-0">
+                                    <span class="text-xs font-bold @(step.Status == "DONE" ? "text-[#1a7a30]" : step.Status == "ACTIVE" ? "text-blue-600" : step.Status == "WARNING" ? "text-[#d94040]" : "text-gray-500")">@step.Name</span>
+                                    <span class="text-[10px] text-gray-400 leading-tight mt-0.5">
+                                        @if (step.Status == "DONE" && step.CompletedAt.HasValue) {
+                                            <span>@(string.IsNullOrEmpty(step.ApproverName) ? "Selesai:" : $"Reviewed By {step.ApproverName} pada") @step.CompletedAt.Value.ToString("dd MMM HH:mm")</span>
+                                        } else if (step.Status == "DONE") {
+                                            <span>@(string.IsNullOrEmpty(step.ApproverName) ? "Selesai dilakukan" : $"Reviewed By {step.ApproverName}")</span>
+                                        } else if (step.Status == "ACTIVE") {
+                                            <span>Sedang diproses</span>
+                                        } else if (step.Status == "WARNING") {
+                                            <span class="text-amber-600 font-semibold">Revisi @(string.IsNullOrEmpty(step.ApproverName) ? "" : $"oleh {step.ApproverName}")</span>
+                                        } else if (step.Status == "DANGER") {
+                                            <span class="text-rose-600 font-semibold">Ditolak @(string.IsNullOrEmpty(step.ApproverName) ? "" : $"oleh {step.ApproverName}")</span>
+                                        } else {
+                                            <span>Sedang diproses</span>
+                                        }
+                                    </span>
+                                    @if (!string.IsNullOrEmpty(step.SubLabel)) {
+                                        <span class="text-[10px] text-gray-500 mt-1">@step.SubLabel</span>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <!-- Items List -->
+                <div>
+                    <div class="items-section-header">
+                        <h4 class="items-section-title">BARANG DIMINTA (@GroupItems.Count)</h4>
+                        
+                        <!-- Select All Filter -->
+                        <label class="select-all-label">
+                            <input type="checkbox" checked="@(SelectedItems.Count == GroupItems.Count && GroupItems.Count > 0)" 
+                                   @onchange="ToggleSelectAll" class="select-all-checkbox" />
+                            <span class="select-all-text">Pilih Semua</span>
+                        </label>
+                    </div>
+
+                    <!-- Table Header/List -->
+                    <div class="items-list-box">
+                        @foreach (var item in GroupItems)
+                        {
+                            var isSelected = SelectedItems.Contains(item.id);
+                            var isShortage = (item.Product?.current_stock ?? 0) < item.quantity;
+                            var rowClass = isSelected ? "item-row selected" : "item-row";
+                            
+                            <div class="@rowClass">
+                                <div class="item-left">
+                                    <!-- Checkbox -->
+                                    <input type="checkbox" checked="@isSelected" 
+                                           @onchange='(e) => ToggleSelection(item.id, e.Value)'
+                                           class="item-checkbox" />
+                                    
+                                    <!-- Thumbnail -->
+                                    <div class="item-thumb">
+                                        @if (string.IsNullOrEmpty(item.Product?.image))
+                                        {
+                                            <div class="w-full h-full bg-gray-50 flex items-center justify-center text-gray-400">
+                                                <svg class="w-6 h-6 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <img src="@ImageHelper.ResolveProduct(item.Product)" data-image-popup="@ImageHelper.ResolveProduct(item.Product)" class="item-thumb-img" alt="@item.Product?.name" />
+                                        }
+                                    </div>
+                                    <div class="min-w-0">
+                                        <button type="button" @onclick="() => ShowProductDetail(item.Product)" class="item-title-btn">
+                                            @(item.Product?.name ?? "Barang tidak diketahui")
+                                        </button>
+                                        <div class="item-meta-row">
+                                            <span>Diminta: <span class="text-[#e8a000] font-black">@item.quantity</span> unit</span>
+                                            <span class="text-gray-300">•</span>
+                                            <span>Stok: <span class="@(isShortage ? "text-red-600 font-black" : "text-emerald-600")">@(item.Product?.current_stock ?? 0)</span></span>
+                                            @if (item.ProductVariant != null && (!string.IsNullOrEmpty(item.ProductVariant.color) || !string.IsNullOrEmpty(item.ProductVariant.size)))
+                                            {
+                                                <span class="text-gray-300">•</span>
+                                                @if (!string.IsNullOrEmpty(item.ProductVariant.color))
+                                                {
+                                                    <span class="bg-[#f5f4f0] px-1 py-0.5 rounded text-[8px] border border-[#e5e3dc] leading-none font-bold text-[#5a5855]">Warna: @item.ProductVariant.color</span>
+                                                }
+                                                @if (!string.IsNullOrEmpty(item.ProductVariant.size))
+                                                {
+                                                    <span class="bg-[#f5f4f0] px-1 py-0.5 rounded text-[8px] border border-[#e5e3dc] leading-none font-bold text-[#5a5855]">Ukuran: @item.ProductVariant.size</span>
+                                                }
+                                            }
+                                        </div>
+                                        @if (!string.IsNullOrEmpty(item.notes))
+                                        {
+                                            <div class="item-notes-text">
+                                                Catatan Pemohon: "@item.notes"
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+
+                                <div class="item-actions-group">
+                                    <button type="button" @onclick='() => PromptSingleAction(item.id, "REVISE")' disabled="@IsProcessing"
+                                            class="btn-action-revise">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                                        <span>Revisi</span>
+                                    </button>
+                                    <button type="button" @onclick='() => PromptSingleAction(item.id, "REJECT")' disabled="@IsProcessing"
+                                            class="btn-action-reject">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                                        <span>Tolak</span>
+                                    </button>
+                                    <button type="button" @onclick='() => PromptSingleAction(item.id, "APPROVE")' disabled="@IsProcessing"
+                                            class="btn-action-approve">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                        <span>Setujui</span>
+                                    </button>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                    <!-- Bottom Batch Actions -->
+                    <div class="batch-bar">
+                        <span class="batch-count-text">@SelectedItems.Count barang terpilih</span>
+                        <div class="batch-buttons-group">
+                            <button type="button" @onclick='() => PromptBatchAction("REVISE")' disabled="@(IsProcessing || SelectedItems.Count == 0)"
+                                    class="btn-batch-revise @(SelectedItems.Count == 0 ? "btn-batch-disabled" : "")">
+                                Revisi Terpilih
+                            </button>
+                            <button type="button" @onclick='() => PromptBatchAction("REJECT")' disabled="@(IsProcessing || SelectedItems.Count == 0)"
+                                    class="btn-batch-reject @(SelectedItems.Count == 0 ? "btn-batch-disabled" : "")">
+                                Tolak Terpilih
+                            </button>
+                            <button type="button" @onclick='() => PromptBatchAction("APPROVE")' disabled="@(IsProcessing || SelectedItems.Count == 0)"
+                                    class="btn-batch-approve @(SelectedItems.Count == 0 ? "btn-batch-disabled" : "")">
+                                Setujui Terpilih
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <!-- Confirm Modal -->
+    @if (ShowConfirmModal)
+    {
+        <div class="modal-overlay" @onclick="CloseConfirmModal">
+            <div class="modal-sheet" @onclick:stopPropagation="true">
+                <!-- Drag handle (Mobile) -->
+                <div class="modal-handle"></div>
+                
+                <div class="modal-header-row">
+                    <div class="modal-icon-badge @(ConfirmActionType == "APPROVE" ? "bg-emerald-50 border-emerald-200 text-[#1a7a30]" : ConfirmActionType == "REVISE" ? "bg-amber-50 border-amber-200 text-amber-600" : "bg-red-50 border-red-200 text-red-600")">
+                        @if (ConfirmActionType == "APPROVE") {
+                            <svg class="w-5.5 h-5.5 text-current" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                        } else if (ConfirmActionType == "REVISE") {
+                            <svg class="w-5.5 h-5.5 text-current" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                        } else {
+                            <svg class="w-5.5 h-5.5 text-current" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
+                        }
+                    </div>
+                    <div class="min-w-0">
+                        <h3 class="text-base font-extrabold text-[#1a1a1a]">Konfirmasi Keputusan</h3>
+                        <p class="text-xs text-gray-500 font-semibold mt-1">
+                            Apakah Anda yakin ingin @(ConfirmActionType == "APPROVE" ? "menyetujui" : ConfirmActionType == "REVISE" ? "merevisi" : "menolak") @(ConfirmScope == "BATCH" ? $"{SelectedItems.Count} barang terpilih" : "barang ini")? Tindakan ini tidak dapat dibatalkan.
+                        </p>
+                    </div>
+                </div>
+                
+                <div class="modal-body-area">
+                    <label class="block text-xs font-bold text-gray-700 mb-1">Catatan @(ConfirmActionType == "REVISE" || ConfirmActionType == "REJECT" ? "(Wajib)" : "(Opsional)")</label>
+                    <textarea @bind="ActionNotes" @bind:event="oninput" rows="3" class="modal-textarea" placeholder="Masukkan catatan..."></textarea>
+                    @if (!string.IsNullOrEmpty(ModalErrorMessage))
+                    {
+                        <p class="text-xs text-red-500 mt-1 font-bold">@ModalErrorMessage</p>
+                    }
+                </div>
+                
+                <div class="modal-footer-row">
+                    @{
+                        bool isNotesRequired = ConfirmActionType == "REVISE" || ConfirmActionType == "REJECT";
+                        bool isSubmitReady = !isNotesRequired || !string.IsNullOrWhiteSpace(ActionNotes);
+                    }
+                    <button type="button" @onclick="CloseConfirmModal" class="flex-1 px-4 py-2.5 bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 text-sm font-extrabold rounded-xl transition">
+                        Batal
+                    </button>
+                    <button type="button" @onclick="ConfirmAction" disabled="@(IsProcessing || !isSubmitReady)" class="flex-1 px-4 py-2.5 @(isSubmitReady ? "bg-[#1a7a30] hover:bg-[#16692a] text-white" : "bg-gray-300 text-gray-500 cursor-not-allowed") text-sm font-extrabold rounded-xl transition disabled:opacity-50">
+                        @(IsProcessing ? "Memproses..." : "Ya, Lanjutkan")
+                    </button>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public string GroupId { get; set; } = "";
+
+    private List<Transaction> GroupItems = new();
+    private bool IsLoading = true;
+    private bool IsProcessing = false;
+    private string LoadingMessage = "Memproses persetujuan transaksi...";
+    private HashSet<int> SelectedItems = new();
+    
+    // Modal State
+    private bool ShowConfirmModal = false;
+    private string ConfirmActionType = "";
+    private string ConfirmScope = ""; // "SINGLE" or "BATCH"
+    private int ConfirmItemId = 0;
+    private string ActionNotes = "";
+    private string ModalErrorMessage = "";
+    
+    private ClaimsPrincipal? userPrincipal;
+    private int CurrentUserId = 0;
+    private string UserRole = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        userPrincipal = authState.User;
+        if (userPrincipal.Identity?.IsAuthenticated == true)
+        {
+            var userIdClaim = userPrincipal.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (int.TryParse(userIdClaim, out int id))
+            {
+                CurrentUserId = id;
+            }
+            UserRole = userPrincipal.FindFirst(ClaimTypes.Role)?.Value ?? "";
+        }
+        
+        DashboardState.OnDashboardUpdated += DashboardUpdated;
+        await LoadGroupData();
+    }
+    
+    private async Task LoadGroupData()
+    {
+        IsLoading = true;
+        try
+        {
+            var result = await ApprovalService.GetApprovalsAsync(CurrentUserId, UserRole);
+            var allApprovals = result.GroupedApprovals;
+            if (allApprovals != null && allApprovals.ContainsKey(GroupId))
+            {
+                GroupItems = allApprovals[GroupId];
+            }
+            else if (result.GroupedHandovers != null && result.GroupedHandovers.ContainsKey(GroupId))
+            {
+                Navigation.NavigateTo($"/Approval?tab=handovers&groupId={GroupId}");
+            }
+            else if (result.GroupedDocumentations != null && result.GroupedDocumentations.ContainsKey(GroupId))
+            {
+                Navigation.NavigateTo($"/Approval?tab=documentations");
+            }
+            else
+            {
+                GroupItems = new List<Transaction>();
+            }
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
+
+    private void GoBack()
+    {
+        Navigation.NavigateTo("/Approval");
+    }
+
+    private void ToggleSelectAll(ChangeEventArgs e)
+    {
+        if ((bool?)e.Value == true)
+        {
+            foreach (var item in GroupItems) SelectedItems.Add(item.id);
+        }
+        else
+        {
+            SelectedItems.Clear();
+        }
+    }
+
+    private void ToggleSelection(int id, object? checkedValue)
+    {
+        if (checkedValue is bool isChecked && isChecked)
+        {
+            SelectedItems.Add(id);
+        }
+        else
+        {
+            SelectedItems.Remove(id);
+        }
+    }
+
+    private ProductDetailModal? productDetailModal;
+
+    private void ShowProductDetail(Product? product)
+    {
+        if (product != null && productDetailModal != null)
+        {
+            productDetailModal.Show(product);
+        }
+    }
+
+    private void PromptSingleAction(int id, string action)
+    {
+        ConfirmActionType = action;
+        ConfirmScope = "SINGLE";
+        ConfirmItemId = id;
+        ActionNotes = "";
+        ModalErrorMessage = "";
+        ShowConfirmModal = true;
+    }
+
+    private void PromptBatchAction(string action)
+    {
+        ConfirmActionType = action;
+        ConfirmScope = "BATCH";
+        ActionNotes = "";
+        ModalErrorMessage = "";
+        ShowConfirmModal = true;
+    }
+
+    private void CloseConfirmModal()
+    {
+        ShowConfirmModal = false;
+    }
+
+    private async Task ConfirmAction()
+    {
+        ModalErrorMessage = "";
+        if ((ConfirmActionType == "REVISE" || ConfirmActionType == "REJECT") && string.IsNullOrWhiteSpace(ActionNotes))
+        {
+            ModalErrorMessage = "Catatan wajib diisi.";
+            return;
+        }
+
+        if (ConfirmScope == "SINGLE")
+        {
+            await ProcessSingleAction(ConfirmItemId, ConfirmActionType);
+        }
+        else if (ConfirmScope == "BATCH")
+        {
+            await ProcessBatchAction(ConfirmActionType);
+        }
+        CloseConfirmModal();
+    }
+
+    private async Task ProcessSingleAction(int id, string action)
+    {
+        IsProcessing = true;
+        try
+        {
+            if (action == "APPROVE")
+                await ApprovalService.ApproveAsync(id, ActionNotes, CurrentUserId, UserRole);
+            else if (action == "REJECT")
+                await ApprovalService.RejectAsync(id, ActionNotes, CurrentUserId, UserRole);
+            else if (action == "REVISE")
+                await ApprovalService.RequestRevisionAsync(id, ActionNotes, CurrentUserId, UserRole);
+            
+            GroupItems.RemoveAll(x => x.id == id);
+            SelectedItems.Remove(id);
+
+            if (!GroupItems.Any())
+                Navigation.NavigateTo("/Approval");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error: {ex.Message}");
+        }
+        finally
+        {
+            IsProcessing = false;
+        }
+    }
+
+    private async Task ProcessBatchAction(string action)
+    {
+        if (!SelectedItems.Any()) return;
+        
+        IsProcessing = true;
+        try
+        {
+            var itemsToProcess = SelectedItems.ToList();
+            var processedItems = new List<(Transaction item, string action, string? reason)>();
+
+            foreach (var id in itemsToProcess)
+            {
+                var item = GroupItems.FirstOrDefault(x => x.id == id);
+                if (action == "APPROVE")
+                    await ApprovalService.ApproveAsync(id, ActionNotes, CurrentUserId, UserRole, false);
+                else if (action == "REJECT")
+                    await ApprovalService.RejectAsync(id, ActionNotes, CurrentUserId, UserRole, false);
+                else if (action == "REVISE")
+                    await ApprovalService.RequestRevisionAsync(id, ActionNotes, CurrentUserId, UserRole, false);
+                
+                if (item != null)
+                {
+                    processedItems.Add((item, action, ActionNotes));
+                }
+                GroupItems.RemoveAll(x => x.id == id);
+            }
+            
+            if (processedItems.Any())
+            {
+                await TransactionNotificationService.NotifyBatchResultAsync(processedItems);
+            }
+            
+            SelectedItems.Clear();
+            if (!GroupItems.Any())
+                Navigation.NavigateTo("/Approval");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error: {ex.Message}");
+        }
+        finally
+        {
+            IsProcessing = false;
+        }
+    }
+    
+
+    private bool _disposed;
+
+    private async void DashboardUpdated()
+    {
+        if (_disposed) return;
+        try
+        {
+            await InvokeAsync(async () =>
+            {
+                if (_disposed) return;
+                await LoadGroupData();
+                StateHasChanged();
+            });
+        }
+        catch (Exception)
+        {
+            // Prevent circuit crash from background dashboard refresh
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        DashboardState.OnDashboardUpdated -= DashboardUpdated;
+    }
+}
+

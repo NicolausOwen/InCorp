@@ -1,0 +1,514 @@
+/* ==========================================================================
+   PROFILE - SCOPED COMPONENT STYLES
+   United Tractors WMS Design System
+   ========================================================================== */
+
+.profile-page {
+  width: 100%;
+  min-height: 100vh;
+  padding: 1.5rem 1rem 6rem;
+  font-family: inherit;
+}
+
+@media (min-width: 768px) {
+  .profile-page {
+    padding: 1.5rem 2.5rem 3rem;
+  }
+}
+
+/* Back Button */
+.profile-btn-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--ut-border-color, #e5e3dc);
+  border-radius: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ut-dark, #1a1a1a);
+  background-color: #ffffff;
+  cursor: pointer;
+  margin-bottom: 1.5rem;
+  transition: all 0.15s ease;
+}
+
+.profile-btn-back:hover {
+  border-color: #000000;
+  background-color: #000000;
+  color: #ffffff;
+}
+
+.profile-btn-back-icon {
+  width: 1rem;
+  height: 1rem;
+}
+
+/* Page Header */
+.profile-header {
+  margin-bottom: 2rem;
+}
+
+.profile-title {
+  font-size: 1.6rem;
+  font-weight: 700;
+  color: var(--ut-dark, #1a1a1a);
+  line-height: 1;
+  letter-spacing: -0.025em;
+  margin: 0;
+}
+
+.profile-title-accent {
+  color: var(--ut-gold, #e8a000);
+}
+
+.profile-subtitle {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--ut-muted, #a09e99);
+  margin-top: 0.25rem;
+}
+
+/* Profile Card */
+.profile-card {
+  background-color: #ffffff;
+  border: 1px solid #eae8e1;
+  border-radius: 1rem;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.08), 0 2px 6px rgba(0,0,0,0.06);
+}
+
+.profile-card-header {
+  padding: 1.5rem;
+  border-bottom: 1px solid #f0ede5;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  background-color: #faf9f5;
+}
+
+.profile-avatar {
+  width: 4rem;
+  height: 4rem;
+  border-radius: 9999px;
+  background-color: var(--ut-gold, #e8a000);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--ut-dark, #1a1a1a);
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+  flex-shrink: 0;
+}
+
+.profile-name {
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--ut-dark, #1a1a1a);
+  line-height: 1.25;
+  margin: 0;
+}
+
+.profile-role {
+  font-size: 0.75rem;
+  color: #8a8880;
+  font-weight: 600;
+  margin: 0.25rem 0 0;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* Card Body & Sections */
+.profile-card-body {
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+}
+
+.profile-section-header {
+  margin-bottom: 1rem;
+}
+
+.profile-section-title {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--ut-dark, #1a1a1a);
+  margin: 0 0 0.25rem;
+}
+
+.profile-section-desc {
+  font-size: 0.72rem;
+  color: var(--ut-muted, #a09e99);
+  margin: 0;
+}
+
+.profile-required-note {
+  color: #ef4444;
+  font-weight: 600;
+}
+
+/* Pending Banner */
+.profile-pending-banner {
+  margin-bottom: 1.5rem;
+  padding: 1rem;
+  border-radius: 0.5rem;
+  background-color: #fff8e6;
+  border: 1px solid #f0c851;
+}
+
+.profile-pending-content {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.profile-pending-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  color: #d49300;
+  flex-shrink: 0;
+  margin-top: 0.125rem;
+}
+
+.profile-pending-title {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: #b37c00;
+  margin: 0;
+}
+
+.profile-pending-text {
+  font-size: 0.75rem;
+  color: #8a8880;
+  margin: 0.25rem 0 0;
+}
+
+/* Form Styles */
+.profile-form {
+  margin-top: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.profile-form-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.profile-label {
+  display: block;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #8a8880;
+  margin-bottom: 0.375rem;
+}
+
+.profile-required-mark {
+  color: #ef4444;
+}
+
+.profile-input,
+.profile-select {
+  width: 100%;
+  max-width: 28rem;
+  padding: 0.5rem 0.875rem;
+  font-size: 0.82rem;
+  background-color: var(--ut-gray-light, #f5f4f0);
+  border: 1px solid var(--ut-border-color, #e5e3dc);
+  border-radius: 0.5rem;
+  outline: none;
+  color: var(--ut-dark, #1a1a1a);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.profile-input:focus,
+.profile-select:focus {
+  background-color: #ffffff;
+  border-color: var(--ut-gold, #e8a000);
+}
+
+.profile-form-footer {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  padding-top: 0.5rem;
+}
+
+.profile-btn-submit {
+  padding: 0.625rem 1.25rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.025em;
+  color: var(--ut-dark, #1a1a1a);
+  background-color: var(--ut-gold, #e8a000);
+  border-radius: 0.375rem;
+  border: none;
+  cursor: pointer;
+  transition: all 0.1s ease;
+}
+
+.profile-btn-submit:hover:not(:disabled) {
+  background-color: #d49300;
+}
+
+.profile-btn-submit:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.profile-btn-submit:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.profile-msg-success {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ut-success, #1a7a30);
+}
+
+.profile-msg-error {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ut-danger, #d94040);
+}
+
+/* Section Divider */
+.profile-section-divider {
+  padding-top: 2rem;
+  border-top: 1px solid #f0ede5;
+}
+
+/* Delete Account Section */
+.profile-btn-danger {
+  padding: 0.625rem 1.25rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.025em;
+  color: #ffffff;
+  background-color: #dc2626;
+  border-radius: 0.375rem;
+  border: none;
+  cursor: pointer;
+  transition: all 0.1s ease;
+}
+
+.profile-btn-danger:hover:not(:disabled) {
+  background-color: #ef4444;
+}
+
+.profile-btn-danger:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.profile-btn-danger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.profile-delete-box {
+  padding: 1.5rem;
+  background-color: #faf9f5;
+  border: 1px solid #f0ede5;
+  border-radius: 0.75rem;
+}
+
+.profile-delete-confirm-title {
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: #111827;
+  margin: 0;
+}
+
+.profile-delete-confirm-desc {
+  margin: 0.25rem 0 0;
+  font-size: 0.875rem;
+  color: #4b5563;
+  line-height: 1.5;
+}
+
+.profile-delete-input {
+  background-color: #ffffff;
+}
+
+.profile-delete-actions {
+  margin-top: 1.5rem;
+  display: flex;
+  justify-content: flex-start;
+  gap: 0.75rem;
+}
+
+.profile-btn-cancel {
+  padding: 0.625rem 1.25rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ut-dark, #1a1a1a);
+  background-color: #ffffff;
+  border: 1px solid var(--ut-border-color, #e5e3dc);
+  border-radius: 0.375rem;
+  cursor: pointer;
+  transition: all 0.1s ease;
+}
+
+.profile-btn-cancel:hover {
+  background-color: #f9fafb;
+}
+
+.profile-btn-cancel:active {
+  transform: scale(0.97);
+}
+
+/* ==========================================================================
+   Password Input Wrapper & Toggle Button
+   ========================================================================== */
+.profile-password-wrapper {
+  position: relative;
+  width: 100%;
+  max-width: 28rem;
+}
+
+.profile-password-wrapper .profile-input {
+  max-width: 100%;
+  padding-right: 2.75rem;
+}
+
+.profile-toggle-password-btn {
+  position: absolute;
+  right: 0.75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  padding: 0.25rem;
+  cursor: pointer;
+  color: #8a8880;
+  border-radius: 0.25rem;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.profile-toggle-password-btn:hover {
+  color: #1a1a1a;
+  background-color: rgba(0, 0, 0, 0.05);
+}
+
+.profile-toggle-password-btn svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+/* ==========================================================================
+   Floating Toast Notification
+   ========================================================================== */
+.profile-toast {
+  position: fixed;
+  top: 1.5rem;
+  right: 1.5rem;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  min-width: 20rem;
+  max-width: 28rem;
+  padding: 0.875rem 1.25rem;
+  background-color: #ffffff;
+  border-radius: 0.75rem;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+  border: 1px solid #f0ede5;
+  border-left: 4px solid var(--ut-success, #1a7a30);
+  animation: profileToastSlideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.profile-toast--success {
+  border-left-color: #16a34a;
+}
+
+.profile-toast--error {
+  border-left-color: #dc2626;
+}
+
+.profile-toast-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+
+.profile-toast--success .profile-toast-icon {
+  background-color: #dcfce7;
+  color: #16a34a;
+}
+
+.profile-toast--error .profile-toast-icon {
+  background-color: #fee2e2;
+  color: #dc2626;
+}
+
+.profile-toast-icon svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.profile-toast-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.profile-toast-title {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--ut-dark, #1a1a1a);
+  line-height: 1.2;
+}
+
+.profile-toast-message {
+  font-size: 0.775rem;
+  color: #6b7280;
+  margin-top: 0.25rem;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.profile-toast-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  padding: 0.25rem;
+  cursor: pointer;
+  color: #9ca3af;
+  border-radius: 0.25rem;
+  transition: color 0.15s ease, background-color 0.15s ease;
+  flex-shrink: 0;
+}
+
+.profile-toast-close:hover {
+  color: #1f2937;
+  background-color: #f3f4f6;
+}
+
+.profile-toast-close svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+@keyframes profileToastSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-1rem) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}

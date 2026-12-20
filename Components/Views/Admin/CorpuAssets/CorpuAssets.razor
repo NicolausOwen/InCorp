@@ -1,0 +1,901 @@
+@page "/CorpuAssets"
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Forms
+@using System.Security.Claims
+@using System.Text
+@using UT_WMSDotnet.Models
+@using WMS_UnitedTracors_Blazor.Services
+@using WMS_UnitedTracors_Blazor.Helpers
+@inject CorpuAssetService CorpuAssetService
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider AuthStateProvider
+@inject IJSRuntime JS
+
+<PageTitle>Sistem Inventaris - Aset Perusahaan</PageTitle>
+
+<div class="corpu-page-container">
+    <!-- Header -->
+    <div class="corpu-header-card">
+        <div>
+            <div class="corpu-header-title-wrap">
+                <span class="corpu-badge-pill">Aset Internal</span>
+                <h1 class="corpu-header-title">Aset Perusahaan</h1>
+            </div>
+            <p class="corpu-header-subtitle">Kelola daftar aset milik perusahaan dan penugasan langsung oleh atasan.</p>
+        </div>
+
+        @if (CanManageAsset)
+        {
+            <div class="corpu-header-actions">
+                <button @onclick="() => ShowImportModal = true" class="btn-csv-import">
+                    <svg style="width: 1rem; height: 1rem; color: #059669;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+                    Import CSV
+                </button>
+                <button @onclick="OpenCreateModal" class="btn-add-asset">
+                    <svg style="width: 1rem; height: 1rem;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                    Tambah Aset Baru
+                </button>
+            </div>
+        }
+    </div>
+
+    <!-- Alert / Message -->
+    @if (!string.IsNullOrEmpty(ErrorMessage))
+    {
+        <div class="alert-box alert-danger">
+            <span>@ErrorMessage</span>
+            <button @onclick="() => ErrorMessage = null" class="alert-dismiss-btn" style="color: #e11d48;">✕</button>
+        </div>
+    }
+    @if (!string.IsNullOrEmpty(SuccessMessage))
+    {
+        <div class="alert-box alert-success">
+            <span>@SuccessMessage</span>
+            <button @onclick="() => SuccessMessage = null" class="alert-dismiss-btn" style="color: #059669;">✕</button>
+        </div>
+    }
+
+    <!-- Stat Cards -->
+    <div class="corpu-stats-grid">
+        <div class="corpu-stat-card">
+            <div class="corpu-stat-label">Total Aset</div>
+            <div class="corpu-stat-value">@AssetList.Count</div>
+        </div>
+
+        <div class="corpu-stat-card">
+            <div class="corpu-stat-label stat-emerald">Tersedia</div>
+            <div class="corpu-stat-value stat-emerald">@AssetList.Count(a => a.status == "TERSEDIA")</div>
+        </div>
+
+        <div class="corpu-stat-card">
+            <div class="corpu-stat-label stat-blue">Dipinjamkan</div>
+            <div class="corpu-stat-value stat-blue">@AssetList.Count(a => a.status == "DIPINJAMKAN")</div>
+        </div>
+
+        <div class="corpu-stat-card">
+            <div class="corpu-stat-label stat-rose">Maintenance / Rusak</div>
+            <div class="corpu-stat-value stat-rose">@AssetList.Count(a => a.status == "MAINTENANCE")</div>
+        </div>
+    </div>
+
+    <!-- Search & Filters Bar -->
+    <div class="corpu-filter-card">
+        <div class="corpu-search-container">
+            <svg class="corpu-search-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+            <input type="text" @bind="SearchQuery" @bind:event="oninput" @onkeyup="HandleSearch" placeholder="Cari nama aset, kode, atau pemegang..." class="corpu-search-input">
+        </div>
+
+        <div class="corpu-filter-group">
+            <select @bind="SelectedStatusFilter" @bind:after="ApplyFilters" class="corpu-select">
+                <option value="">Semua Status</option>
+                <option value="TERSEDIA">Tersedia</option>
+                <option value="DIPINJAMKAN">Dipinjamkan</option>
+                <option value="MAINTENANCE">Maintenance</option>
+            </select>
+
+            <select @bind="SelectedCategoryFilter" @bind:after="ApplyFilters" class="corpu-select">
+                <option value="0">Semua Kategori</option>
+                @foreach (var cat in Categories)
+                {
+                    <option value="@cat.id">@cat.name</option>
+                }
+            </select>
+        </div>
+    </div>
+
+    <!-- Asset Table -->
+    <div class="corpu-table-card">
+        @if (IsLoading)
+        {
+            <div class="corpu-loading-state">
+                <div class="corpu-spinner"></div>
+                <div>Memuat data aset CorpU...</div>
+            </div>
+        }
+        else if (!AssetList.Any())
+        {
+            <div class="corpu-empty-state">
+                <svg style="width: 3rem; height: 3rem; margin: 0 auto 0.75rem; color: #d1d5db;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"/></svg>
+                Belum ada data aset CorpU yang ditemukan.
+            </div>
+        }
+        else
+        {
+            <div class="corpu-table-responsive">
+                <table class="corpu-table">
+                    <thead>
+                        <tr class="corpu-thead-row">
+                            <th @onclick='() => SortBy("name")' class="corpu-th-sortable">
+                                <div class="th-inner-flex">
+                                    <span>Kode & Nama Aset</span>
+                                    <span class="sort-icon">@GetSortIcon("name")</span>
+                                </div>
+                            </th>
+                            <th @onclick='() => SortBy("category")' class="corpu-th-sortable">
+                                <div class="th-inner-flex">
+                                    <span>Kategori</span>
+                                    <span class="sort-icon">@GetSortIcon("category")</span>
+                                </div>
+                            </th>
+                            <th @onclick='() => SortBy("condition")' class="corpu-th-sortable">
+                                <div class="th-inner-flex">
+                                    <span>Kondisi</span>
+                                    <span class="sort-icon">@GetSortIcon("condition")</span>
+                                </div>
+                            </th>
+                            <th @onclick='() => SortBy("location")' class="corpu-th-sortable">
+                                <div class="th-inner-flex">
+                                    <span>Lokasi Penyimpanan</span>
+                                    <span class="sort-icon">@GetSortIcon("location")</span>
+                                </div>
+                            </th>
+                            <th @onclick='() => SortBy("status")' class="corpu-th-sortable">
+                                <div class="th-inner-flex">
+                                    <span>Status</span>
+                                    <span class="sort-icon">@GetSortIcon("status")</span>
+                                </div>
+                            </th>
+                            <th @onclick='() => SortBy("holder")' class="corpu-th-sortable">
+                                <div class="th-inner-flex">
+                                    <span>Pemegang Saat Ini</span>
+                                    <span class="sort-icon">@GetSortIcon("holder")</span>
+                                </div>
+                            </th>
+                            <th class="corpu-th-right">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var asset in SortedAssetList)
+                        {
+                            var activeAssignment = asset.Assignments.FirstOrDefault(a => a.status == "ACTIVE");
+
+                            <tr class="corpu-tr-row">
+                                <td class="corpu-td">
+                                    <div class="asset-title">@asset.name</div>
+                                    <div class="asset-code-sub">@asset.asset_code</div>
+                                </td>
+                                <td class="corpu-td">
+                                    <span class="category-tag">
+                                        @(asset.Category?.name ?? "Tanpa Kategori")
+                                    </span>
+                                </td>
+                                <td class="corpu-td">
+                                    @if (asset.condition == "BAIK")
+                                    {
+                                        <span class="badge-condition cond-baik">
+                                            ● Baik
+                                        </span>
+                                    }
+                                    else if (asset.condition == "RUSAK_RINGAN")
+                                    {
+                                        <span class="badge-condition cond-ringan">
+                                            ▲ Rusak Ringan
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge-condition cond-berat">
+                                            ✖ Rusak Berat
+                                        </span>
+                                    }
+                                </td>
+                                <td class="corpu-td">
+                                    <span class="location-flex">
+                                        <svg style="width: 0.875rem; height: 0.875rem; color: #9ca3af;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                                        @(asset.Location?.name ?? "-")
+                                    </span>
+                                </td>
+                                <td class="corpu-td">
+                                    @if (asset.status == "TERSEDIA")
+                                    {
+                                        <span class="badge-status status-tersedia">Tersedia</span>
+                                    }
+                                    else if (asset.status == "DIPINJAMKAN")
+                                    {
+                                        <span class="badge-status status-dipinjamkan">Dipinjamkan</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge-status status-maintenance">Maintenance</span>
+                                    }
+                                </td>
+                                <td class="corpu-td">
+                                    @if (activeAssignment != null)
+                                    {
+                                        if (activeAssignment.User != null)
+                                        {
+                                            <div class="holder-name">@activeAssignment.User.name</div>
+                                            <div class="holder-sub">Sejak: @activeAssignment.assigned_at.ToString("dd MMM yyyy")</div>
+                                        }
+                                        else if (!string.IsNullOrEmpty(activeAssignment.custom_user_name))
+                                        {
+                                            <div class="holder-name" style="display: flex; align-items: center; gap: 0.375rem;">
+                                                <span>@activeAssignment.custom_user_name</span>
+                                                <span class="holder-manual-tag">Non-Sistem</span>
+                                            </div>
+                                            <div class="holder-sub">Sejak: @activeAssignment.assigned_at.ToString("dd MMM yyyy")</div>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <span style="color: #9ca3af; font-style: italic; font-size: 11px;">- Belum di-assign -</span>
+                                    }
+                                </td>
+                                <td class="corpu-td-right">
+                                    <div class="table-action-group">
+                                        <button @onclick="() => OpenHistoryModal(asset)" class="btn-tbl-history" title="Lihat Riwayat Penugasan">
+                                            Riwayat
+                                        </button>
+
+                                        @if (CanManageAsset)
+                                        {
+                                            <button @onclick="() => OpenEditModal(asset)" class="btn-tbl-edit" title="Edit Data Aset">
+                                                Edit
+                                            </button>
+                                        }
+
+                                        @if (CanAssignOrReturn)
+                                        {
+                                            if (asset.status == "TERSEDIA")
+                                            {
+                                                <button @onclick="() => OpenAssignModal(asset)" class="btn-tbl-assign">
+                                                    Assign
+                                                </button>
+                                            }
+                                            else if (asset.status == "DIPINJAMKAN")
+                                            {
+                                                <button @onclick="() => OpenReturnModal(asset)" class="btn-tbl-return">
+                                                    Tarik / Kembalikan
+                                                </button>
+                                            }
+                                        }
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
+
+<!-- Modal Form (Tambah / Edit Aset) -->
+@if (ShowAssetModal)
+{
+    <div class="modal-overlay">
+        <div class="modal-dialog">
+            <div class="modal-header">
+                <h3 class="modal-title">@(EditAssetModel.id == 0 ? "Tambah Aset CorpU" : "Edit Aset CorpU")</h3>
+                <button @onclick="() => ShowAssetModal = false" class="modal-close-btn">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-field">
+                    <label class="form-label">Kode Aset / Tag Asset <span style="color: #9ca3af; font-weight: 400;">(Kosongkan untuk Auto-Generate)</span></label>
+                    <input type="text" @bind="EditAssetModel.asset_code" placeholder="Contoh: CORPU-LAP-001 (Kosongkan jika ingin otomatis)" class="form-input-text">
+                </div>
+
+                <div class="form-field">
+                    <label class="form-label">Nama Aset *</label>
+                    <input type="text" @bind="EditAssetModel.name" placeholder="Contoh: Laptop MacBook Pro M3" class="form-input-text">
+                </div>
+
+                <div class="form-grid-2">
+                    <div class="form-field">
+                        <label class="form-label">Kategori</label>
+                        <select @bind="EditAssetModel.category_id" class="form-input-select">
+                            <option value="">Pilih Kategori</option>
+                            @foreach (var cat in Categories)
+                            {
+                                <option value="@cat.id">@cat.name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="form-field">
+                        <label class="form-label">Lokasi Penyimpanan</label>
+                        <select @bind="EditAssetModel.location_id" class="form-input-select">
+                            <option value="">Pilih Lokasi</option>
+                            @foreach (var loc in Locations)
+                            {
+                                <option value="@loc.id">@loc.name</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-field">
+                    <label class="form-label">Kondisi Aset</label>
+                    <select @bind="EditAssetModel.condition" class="form-input-select">
+                        <option value="BAIK">Baik</option>
+                        <option value="RUSAK_RINGAN">Rusak Ringan</option>
+                        <option value="RUSAK_BERAT">Rusak Berat</option>
+                    </select>
+                </div>
+
+                <div class="form-field">
+                    <label class="form-label">Deskripsi / Spesifikasi Aset</label>
+                    <textarea @bind="EditAssetModel.description" rows="3" placeholder="Tambahkan informasi detail atau spesifikasi..." class="form-input-textarea"></textarea>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button @onclick="() => ShowAssetModal = false" class="btn-modal-cancel">Batal</button>
+                <button @onclick="SaveAsset" class="btn-modal-save">Simpan</button>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Modal Import CSV -->
+@if (ShowImportModal)
+{
+    <div class="modal-overlay">
+        <div class="modal-dialog">
+            <div class="modal-header">
+                <h3 class="modal-title">Impor Aset Perusahaan dari CSV</h3>
+                <button @onclick="() => ShowImportModal = false" class="modal-close-btn">✕</button>
+            </div>
+            <div class="modal-body">
+                <p style="font-size: 0.75rem; color: #6b665e; line-height: 1.5; margin: 0;">
+                    Upload file CSV (download dari Google Sheets / Excel). Sistem akan otomatis mencocokkan nama barang, kode aset, kategori, dan lokasi penyimpanan.
+                </p>
+
+                <div style="padding: 1rem; background-color: #fafbfb; border-radius: 0.75rem; border: 1px solid var(--ut-border, #e5e3dc); display: flex; align-items: center; justify-content: space-between;">
+                    <div>
+                        <div style="font-size: 0.75rem; font-weight: 700; color: var(--ut-dark, #1a1a1a);">Format Template CSV</div>
+                        <div style="font-size: 11px; color: #8a8880;">Sesuai dengan kolom Spreadsheet CorpU</div>
+                    </div>
+                    <button @onclick="DownloadCsvTemplate" class="btn-modal-cancel">
+                        Download Format
+                    </button>
+                </div>
+
+                <div class="form-field">
+                    <label class="form-label">Pilih File CSV (.csv) *</label>
+                    <InputFile OnChange="HandleFileSelected" accept=".csv" class="form-input-text" />
+                </div>
+
+                @if (IsImporting)
+                {
+                    <div style="text-align: center; padding: 0.5rem 0; font-size: 0.75rem; color: var(--ut-gold, #e8a000); font-weight: 700;">
+                        Sedang memproses dan mengimpor file CSV...
+                    </div>
+                }
+            </div>
+
+            <div class="modal-footer">
+                <button @onclick="() => ShowImportModal = false" class="btn-modal-cancel">Batal</button>
+                <button @onclick="SubmitImportCsv" disabled="@(SelectedCsvFile == null || IsImporting)" class="btn-modal-green">
+                    Proses Import
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Modal Assign Aset -->
+@if (ShowAssignModal && SelectedAsset != null)
+{
+    <div class="modal-overlay">
+        <div class="modal-dialog">
+            <div class="modal-header">
+                <h3 class="modal-title">Berikan Pinjaman Aset: @SelectedAsset.name</h3>
+                <button @onclick="() => ShowAssignModal = false" class="modal-close-btn">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-field">
+                    <label class="form-label">Pilih Karyawan / User Penerima *</label>
+                    <select @bind="AssignTargetUserId" class="form-input-select">
+                        <option value="0">-- Pilih Karyawan --</option>
+                        @foreach (var u in UsersList)
+                        {
+                            <option value="@u.id">@u.name (@u.email)</option>
+                        }
+                        <option value="-1">-- Lainnya (Ketik Nama Manual) --</option>
+                    </select>
+                </div>
+
+                @if (AssignTargetUserId == -1)
+                {
+                    <div class="form-field">
+                        <label class="form-label">Nama Karyawan / Penerima (Manual) *</label>
+                        <input type="text" @bind="AssignCustomUserName" placeholder="Masukkan nama lengkap karyawan..." class="form-input-text">
+                    </div>
+                }
+
+                <div class="form-field">
+                    <label class="form-label">Tanggal Penyerahan / Pemberian *</label>
+                    <input type="date" @bind="AssignDate" class="form-input-text">
+                </div>
+
+                <div class="form-field">
+                    <label class="form-label">Perkiraan Tanggal Pengembalian (Opsional)</label>
+                    <input type="date" @bind="AssignExpectedReturnDate" class="form-input-text">
+                </div>
+
+                <div class="form-field">
+                    <label class="form-label">Catatan Penugasan</label>
+                    <textarea @bind="AssignNotes" rows="3" placeholder="Contoh: Digunakan untuk pengerjaan project studio..." class="form-input-textarea"></textarea>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button @onclick="() => ShowAssignModal = false" class="btn-modal-cancel">Batal</button>
+                <button @onclick="SubmitAssign" class="btn-modal-green">Pinjamkan Aset</button>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Modal Tarik / Kembalikan Aset -->
+@if (ShowReturnModal && SelectedAsset != null)
+{
+    <div class="modal-overlay">
+        <div class="modal-dialog">
+            <div class="modal-header">
+                <h3 class="modal-title">Tarik / Kembalikan Aset: @SelectedAsset.name</h3>
+                <button @onclick="() => ShowReturnModal = false" class="modal-close-btn">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-field">
+                    <label class="form-label">Kondisi Akhir Saat Dikembalikan *</label>
+                    <select @bind="ReturnFinalCondition" class="form-input-select">
+                        <option value="BAIK">Baik</option>
+                        <option value="RUSAK_RINGAN">Rusak Ringan</option>
+                        <option value="RUSAK_BERAT">Rusak Berat (Maintenance)</option>
+                    </select>
+                </div>
+
+                <div class="form-field">
+                    <label class="form-label">Catatan Pengembalian</label>
+                    <textarea @bind="ReturnNotes" rows="3" placeholder="Catatan kondisi atau perbaikan yang dibutuhkan..." class="form-input-textarea"></textarea>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button @onclick="() => ShowReturnModal = false" class="btn-modal-cancel">Batal</button>
+                <button @onclick="SubmitReturn" class="btn-modal-blue">Kembalikan Aset</button>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Modal Riwayat Penugasan -->
+@if (ShowHistoryModal && SelectedAsset != null)
+{
+    <div class="modal-overlay">
+        <div class="modal-dialog modal-dialog-large">
+            <div class="modal-header">
+                <div>
+                    <h3 class="modal-title">Riwayat Peminjaman Aset</h3>
+                    <p style="font-size: 0.75rem; color: #8a8880; margin: 0.25rem 0 0 0;">@SelectedAsset.name (@SelectedAsset.asset_code)</p>
+                </div>
+                <button @onclick="() => ShowHistoryModal = false" class="modal-close-btn">✕</button>
+            </div>
+
+            <div class="modal-body">
+                @if (!AssignmentHistory.Any())
+                {
+                    <div style="text-align: center; padding: 2rem 0; color: #6b7280; font-size: 0.8125rem;">Belum ada riwayat penugasan untuk aset ini.</div>
+                }
+                else
+                {
+                    <div class="timeline-container">
+                        @foreach (var log in AssignmentHistory)
+                        {
+                            <div class="timeline-item">
+                                <div class="timeline-dot @(log.status == "ACTIVE" ? "dot-active" : "")"></div>
+                                <div class="timeline-card">
+                                    <div class="timeline-header-flex">
+                                        <div class="timeline-holder-title">
+                                            <span>Pemegang: @(log.User?.name ?? log.custom_user_name ?? "User Non-Sistem")</span>
+                                            @if (log.User == null && !string.IsNullOrEmpty(log.custom_user_name))
+                                            {
+                                                <span class="holder-manual-tag">Non-Sistem</span>
+                                            }
+                                        </div>
+                                        <span class="timeline-status-badge @(log.status == "ACTIVE" ? "badge-active" : "badge-finished")">
+                                            @(log.status == "ACTIVE" ? "Sedang Dipinjam" : "Selesai")
+                                        </span>
+                                    </div>
+                                    <div class="timeline-time-info">
+                                        Diberikan oleh <strong>@(log.AssignedBy?.name ?? "Admin")</strong> pada @log.assigned_at.ToString("dd MMM yyyy HH:mm") WIB
+                                    </div>
+                                    @if (log.returned_at.HasValue)
+                                    {
+                                        <div class="timeline-return-info">
+                                            Dikembalikan pada @log.returned_at.Value.ToString("dd MMM yyyy HH:mm") WIB (Kondisi: @log.final_condition)
+                                        </div>
+                                    }
+                                    @if (!string.IsNullOrEmpty(log.notes))
+                                    {
+                                        <div class="timeline-notes-box">
+                                            "@log.notes"
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+
+            <div class="modal-footer">
+                <button @onclick="() => ShowHistoryModal = false" class="btn-modal-cancel">Tutup</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private ClaimsPrincipal UserPrincipal = new ClaimsPrincipal();
+    private int CurrentUserId;
+    private string UserRole = "";
+
+    private bool IsLoading = true;
+    private string? ErrorMessage;
+    private string? SuccessMessage;
+
+    private List<CorpuAsset> AssetList = new();
+    private List<Category> Categories = new();
+    private List<Location> Locations = new();
+    private List<User> UsersList = new();
+    private List<CorpuAssetAssignment> AssignmentHistory = new();
+
+    private string SearchQuery = "";
+    private string SelectedStatusFilter = "";
+    private int SelectedCategoryFilter = 0;
+
+    // 3-Mode Sorting State: "asc" (A-Z) -> "desc" (Z-A) -> "none" (Default)
+    private string SortColumn = "";
+    private string SortDirection = "none"; // "asc", "desc", "none"
+
+    private IEnumerable<CorpuAsset> SortedAssetList
+    {
+        get
+        {
+            var list = AssetList.AsEnumerable();
+            if (string.IsNullOrEmpty(SortColumn) || SortDirection == "none")
+            {
+                return list;
+            }
+
+            bool isAsc = SortDirection == "asc";
+            return SortColumn switch
+            {
+                "name" => isAsc ? list.OrderBy(a => a.name) : list.OrderByDescending(a => a.name),
+                "category" => isAsc ? list.OrderBy(a => a.Category?.name ?? "") : list.OrderByDescending(a => a.Category?.name ?? ""),
+                "condition" => isAsc ? list.OrderBy(a => a.condition) : list.OrderByDescending(a => a.condition),
+                "location" => isAsc ? list.OrderBy(a => a.Location?.name ?? "") : list.OrderByDescending(a => a.Location?.name ?? ""),
+                "status" => isAsc ? list.OrderBy(a => a.status) : list.OrderByDescending(a => a.status),
+                "holder" => isAsc 
+                    ? list.OrderBy(a => a.Assignments.FirstOrDefault(asgn => asgn.status == "ACTIVE")?.User?.name ?? a.Assignments.FirstOrDefault(asgn => asgn.status == "ACTIVE")?.custom_user_name ?? "") 
+                    : list.OrderByDescending(a => a.Assignments.FirstOrDefault(asgn => asgn.status == "ACTIVE")?.User?.name ?? a.Assignments.FirstOrDefault(asgn => asgn.status == "ACTIVE")?.custom_user_name ?? ""),
+                _ => list
+            };
+        }
+    }
+
+    private void SortBy(string columnName)
+    {
+        if (SortColumn != columnName)
+        {
+            SortColumn = columnName;
+            SortDirection = "asc";
+        }
+        else
+        {
+            if (SortDirection == "asc")
+            {
+                SortDirection = "desc";
+            }
+            else if (SortDirection == "desc")
+            {
+                SortColumn = "";
+                SortDirection = "none";
+            }
+            else
+            {
+                SortDirection = "asc";
+            }
+        }
+    }
+
+    private string GetSortIcon(string columnName)
+    {
+        if (SortColumn != columnName || SortDirection == "none") return "↕";
+        return SortDirection == "asc" ? "↑" : "↓";
+    }
+
+    // RBAC Properties
+    private bool CanManageAsset => string.Equals(UserRole, "admin", StringComparison.OrdinalIgnoreCase) ||
+                                   string.Equals(UserRole, "manager", StringComparison.OrdinalIgnoreCase) ||
+                                   string.Equals(UserRole, "superadmin", StringComparison.OrdinalIgnoreCase) ||
+                                   UserPrincipal.HasPermission(WMS_UnitedTracors_Blazor.Helpers.Permissions.ApprovalStage1) ||
+                                   UserPrincipal.HasPermission(WMS_UnitedTracors_Blazor.Helpers.Permissions.ProductsManage);
+
+    private bool CanAssignOrReturn => string.Equals(UserRole, "admin", StringComparison.OrdinalIgnoreCase) ||
+                                       string.Equals(UserRole, "manager", StringComparison.OrdinalIgnoreCase) ||
+                                       string.Equals(UserRole, "superadmin", StringComparison.OrdinalIgnoreCase) ||
+                                       UserPrincipal.HasPermission(WMS_UnitedTracors_Blazor.Helpers.Permissions.ApprovalManager);
+
+    // Modal States
+    private bool ShowAssetModal = false;
+    private CorpuAsset EditAssetModel = new();
+
+    private bool ShowAssignModal = false;
+    private CorpuAsset? SelectedAsset;
+    private int AssignTargetUserId;
+    private string? AssignCustomUserName;
+    private DateTime? AssignDate = DateTime.Today;
+    private DateTime? AssignExpectedReturnDate;
+    private string? AssignNotes;
+
+    private bool ShowReturnModal = false;
+    private string ReturnFinalCondition = "BAIK";
+    private string? ReturnNotes;
+
+    private bool ShowHistoryModal = false;
+
+    // Import CSV State
+    private bool ShowImportModal = false;
+    private bool IsImporting = false;
+    private IBrowserFile? SelectedCsvFile;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        UserPrincipal = authState.User;
+
+        if (UserPrincipal.Identity == null || !UserPrincipal.Identity.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/Account/Login");
+            return;
+        }
+
+        UserRole = UserPrincipal.FindFirst(ClaimTypes.Role)?.Value ?? "";
+        int.TryParse(UserPrincipal.FindFirst(ClaimTypes.NameIdentifier)?.Value, out CurrentUserId);
+
+        bool hasAccess = CanManageAsset || CanAssignOrReturn;
+        if (!hasAccess)
+        {
+            Navigation.NavigateTo("/not-found");
+            return;
+        }
+
+        Categories = await CorpuAssetService.GetAllCategoriesAsync();
+        Locations = await CorpuAssetService.GetAllLocationsAsync();
+        UsersList = await CorpuAssetService.GetAllUsersAsync();
+        await LoadAssetsAsync();
+    }
+
+    private async Task LoadAssetsAsync()
+    {
+        IsLoading = true;
+        try
+        {
+            AssetList = await CorpuAssetService.GetAssetsAsync(SearchQuery, SelectedStatusFilter, SelectedCategoryFilter);
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Gagal memuat data aset: {ex.Message}";
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
+
+    private async Task HandleSearch()
+    {
+        await LoadAssetsAsync();
+    }
+
+    private async Task ApplyFilters()
+    {
+        await LoadAssetsAsync();
+    }
+
+    // Modal Actions
+    private void OpenCreateModal()
+    {
+        EditAssetModel = new CorpuAsset
+        {
+            condition = "BAIK",
+            status = "TERSEDIA"
+        };
+        ShowAssetModal = true;
+    }
+
+    private void OpenEditModal(CorpuAsset asset)
+    {
+        EditAssetModel = new CorpuAsset
+        {
+            id = asset.id,
+            asset_code = asset.asset_code,
+            name = asset.name,
+            description = asset.description,
+            category_id = asset.category_id,
+            location_id = asset.location_id,
+            condition = asset.condition,
+            status = asset.status,
+            image = asset.image
+        };
+        ShowAssetModal = true;
+    }
+
+    private async Task SaveAsset()
+    {
+        if (string.IsNullOrWhiteSpace(EditAssetModel.name))
+        {
+            ErrorMessage = "Nama Aset wajib diisi.";
+            return;
+        }
+
+        string? result = EditAssetModel.id == 0
+            ? await CorpuAssetService.CreateAssetAsync(EditAssetModel)
+            : await CorpuAssetService.UpdateAssetAsync(EditAssetModel);
+
+        if (result != null)
+        {
+            ErrorMessage = result;
+        }
+        else
+        {
+            SuccessMessage = EditAssetModel.id == 0 ? "Aset CorpU berhasil ditambahkan." : "Data Aset CorpU berhasil diperbarui.";
+            ShowAssetModal = false;
+            await LoadAssetsAsync();
+        }
+    }
+
+    // CSV Import Handlers
+    private void HandleFileSelected(InputFileChangeEventArgs e)
+    {
+        SelectedCsvFile = e.File;
+    }
+
+    private async Task SubmitImportCsv()
+    {
+        if (SelectedCsvFile == null) return;
+
+        IsImporting = true;
+        ErrorMessage = null;
+        SuccessMessage = null;
+
+        try
+        {
+            using var stream = SelectedCsvFile.OpenReadStream(maxAllowedSize: 5 * 1024 * 1024); // Max 5MB
+            var (importedCount, skippedCount, error) = await CorpuAssetService.ImportAssetsFromCsvAsync(stream);
+
+            if (error != null)
+            {
+                ErrorMessage = error;
+            }
+            else
+            {
+                SuccessMessage = $"Berhasil mengimpor {importedCount} aset dari CSV! (Dilewati/Duplikat: {skippedCount})";
+                ShowImportModal = false;
+                SelectedCsvFile = null;
+                Categories = await CorpuAssetService.GetAllCategoriesAsync();
+                Locations = await CorpuAssetService.GetAllLocationsAsync();
+                await LoadAssetsAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Gagal mengimpor file CSV: {ex.Message}";
+        }
+        finally
+        {
+            IsImporting = false;
+        }
+    }
+
+    private async Task DownloadCsvTemplate()
+    {
+        string csvHeader = "Creation Date,Serial Code,Asset No.,Kategori Aset,Nama Barang,Quantity,Lokasi Penyimpanan,Status,Notes\n" +
+                           "25/07/2025,805NTVS20879,40045260,Aset IT,Monitor - LG 24MP88 IPS FULL HD,1,Meja Karyawan,Tersedia,Cubicle Pak Anwari\n" +
+                           "11/02/2025,KF4314917F,40059566,Aset IT,Tablet - Ipad 10 Wifi 64GB,1,Dry Box,Tersedia,\n";
+
+        var bytes = Encoding.UTF8.GetBytes(csvHeader);
+        var base64 = Convert.ToBase64String(bytes);
+        var fileUrl = $"data:text/csv;charset=utf-8;base64,{base64}";
+        await JS.InvokeVoidAsync("open", fileUrl, "_blank");
+    }
+
+    private void OpenAssignModal(CorpuAsset asset)
+    {
+        SelectedAsset = asset;
+        AssignTargetUserId = 0;
+        AssignCustomUserName = null;
+        AssignDate = DateTime.Today;
+        AssignExpectedReturnDate = null;
+        AssignNotes = null;
+        ShowAssignModal = true;
+    }
+
+    private async Task SubmitAssign()
+    {
+        if (SelectedAsset == null) return;
+
+        if (AssignTargetUserId <= 0 && AssignTargetUserId != -1)
+        {
+            ErrorMessage = "Silakan pilih karyawan penerima aset atau pilih opsi Lainnya.";
+            return;
+        }
+
+        if (AssignTargetUserId == -1 && string.IsNullOrWhiteSpace(AssignCustomUserName))
+        {
+            ErrorMessage = "Silakan masukkan nama karyawan / penerima secara manual.";
+            return;
+        }
+
+        int? targetUserId = AssignTargetUserId > 0 ? AssignTargetUserId : null;
+        string? customName = AssignTargetUserId == -1 ? AssignCustomUserName : null;
+
+        string? result = await CorpuAssetService.AssignAssetAsync(SelectedAsset.id, targetUserId, customName, CurrentUserId, AssignDate, AssignExpectedReturnDate, AssignNotes);
+        if (result != null)
+        {
+            ErrorMessage = result;
+        }
+        else
+        {
+            string holderDisplay = targetUserId.HasValue ? "Karyawan" : customName!;
+            SuccessMessage = $"Aset '{SelectedAsset.name}' berhasil dipinjamkan kepada {holderDisplay}.";
+            ShowAssignModal = false;
+            await LoadAssetsAsync();
+        }
+    }
+
+    private void OpenReturnModal(CorpuAsset asset)
+    {
+        SelectedAsset = asset;
+        ReturnFinalCondition = asset.condition;
+        ReturnNotes = null;
+        ShowReturnModal = true;
+    }
+
+    private async Task SubmitReturn()
+    {
+        if (SelectedAsset == null) return;
+
+        string? result = await CorpuAssetService.ReturnAssetAsync(SelectedAsset.id, ReturnFinalCondition, ReturnNotes);
+        if (result != null)
+        {
+            ErrorMessage = result;
+        }
+        else
+        {
+            SuccessMessage = $"Aset '{SelectedAsset.name}' berhasil dikembalikan ke status {ReturnFinalCondition}.";
+            ShowReturnModal = false;
+            await LoadAssetsAsync();
+        }
+    }
+
+    private async Task OpenHistoryModal(CorpuAsset asset)
+    {
+        SelectedAsset = asset;
+        AssignmentHistory = await CorpuAssetService.GetAssignmentHistoryAsync(asset.id);
+        ShowHistoryModal = true;
+    }
+}

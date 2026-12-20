@@ -1,0 +1,9 @@
+**/bin
+**/obj
+**/node_modules
+.git
+.env
+.env.*
+appsettings.Development.json
+Storage
+scratch

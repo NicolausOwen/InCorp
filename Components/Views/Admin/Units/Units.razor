@@ -1,0 +1,404 @@
+@page "/Unit"
+@using UT_WMSDotnet.Models
+@using UT_WMSDotnet.ViewModels
+@using WMS_UnitedTracors_Blazor.Services
+@using WMS_UnitedTracors_Blazor.Components.Shared
+@inject UnitService UnitService
+@inject ProductService ProductService
+@inject Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider AuthStateProvider
+@inject IJSRuntime JSRuntime
+@rendermode InteractiveServer
+
+<PageTitle>Sistem Inventaris - Satuan</PageTitle>
+
+<LoadingOverlay IsVisible="IsSubmitting" Message="@LoadingMessage" SubMessage="Mohon tunggu sebentar..." />
+
+<div class="md-page">
+    <div class="md-container">
+        
+        <div class="md-header">
+            <h2 class="md-title">
+                Kelola Satuan
+            </h2>
+        </div>
+
+        @if (!string.IsNullOrEmpty(SuccessMessage))
+        {
+            <div class="md-alert md-alert--success" role="alert">
+                <svg class="md-alert-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                @SuccessMessage
+            </div>
+        }
+        @if (!string.IsNullOrEmpty(ErrorMessage))
+        {
+            <div class="md-alert md-alert--danger" role="alert">
+                <svg class="md-alert-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                @ErrorMessage
+            </div>
+        }
+
+        @* Add Unit *@
+        @if (CanManage)
+        {
+            <div class="md-card">
+                <div class="md-card-header">
+                    <h3 class="md-card-title">Tambah Satuan Baru</h3>
+                </div>
+                <div class="md-card-body">
+                    <form @onsubmit="SaveUnit" class="md-form-row">
+                        <div class="md-form-group">
+                            <label class="md-label">Name <span class="required">*</span></label>
+                            <input type="text" @bind="Model.name" required placeholder="Unit name (e.g. pcs, pack, set)"
+                                   class="md-input">
+                        </div>
+                        <button type="submit" class="md-btn-submit">
+                            Add Unit
+                        </button>
+                    </form>
+                    <p class="md-hint">* Wajib diisi</p>
+                </div>
+            </div>
+        }
+
+        @* Units List *@
+        <div class="md-table-card">
+            <!-- Desktop Table View -->
+            <div class="md-table-wrap">
+                <table class="md-table">
+                    <thead>
+                        <tr>
+                            <th class="md-th md-th--num">#</th>
+                            <th class="md-th">Name</th>
+                            <th class="md-th">Products</th>
+                            @if (CanManage)
+                            {
+                                <th class="md-th md-th--actions"></th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody class="md-tbody">
+                        @if (UnitsList == null || !UnitsList.Any())
+                        {
+                            <tr>
+                                <td colspan="@(CanManage ? 4 : 3)" class="px-6 py-16 text-center">
+                                    <p class="text-sm text-gray-500">No units yet.</p>
+                                    @if (CanManage)
+                                    {
+                                        <p class="text-xs text-gray-400 mt-1">Add a unit above to organize your products' measurements.</p>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                        else
+                        {
+                            int index = (CurrentPage - 1) * 10;
+                            foreach (var unit in UnitsList)
+                            {
+                                index++;
+                                bool isEditing = EditingUnitId == unit.Id;
+                                
+                                <tr class="@(isEditing ? "hidden" : "")">
+                                    <td class="md-td md-td--num">@index</td>
+                                    <td class="md-td md-td--name">@unit.Name</td>
+                                    <td class="md-td">
+                                        <span @onclick="() => OpenProductsModal(unit.Id, unit.Name)" class="md-badge-count">
+                                            @unit.ProductsCount
+                                        </span>
+                                        <span class="text-xs text-gray-400 ml-1">items</span>
+                                    </td>
+                                    @if (CanManage)
+                                    {
+                                        <td class="md-td">
+                                            <div class="md-actions-wrap">
+                                                <button type="button" @onclick="() => StartEdit(unit)"
+                                                        class="md-btn-edit">
+                                                    Edit
+                                                </button>
+                                                <button type="button" @onclick="() => DeleteUnit(unit.Id)"
+                                                        class="md-btn-delete">
+                                                    Delete
+                                                </button>
+                                            </div>
+                                        </td>
+                                    }
+                                </tr>
+                                
+                                @if (CanManage)
+                                {
+                                    <tr class="@(isEditing ? "" : "hidden") md-edit-row">
+                                        <td class="md-td" colspan="4">
+                                            <p class="md-hint mb-3">* Wajib diisi</p>
+                                            <form @onsubmit="() => UpdateUnit(unit.Id)" class="md-edit-form">
+                                                <div class="md-form-group">
+                                                    <label class="md-label">Name <span class="required">*</span></label>
+                                                    <input type="text" @bind="EditModel.name" required
+                                                           class="md-input">
+                                                </div>
+                                                <div class="md-edit-actions">
+                                                    <button type="submit" class="md-btn-save">Save</button>
+                                                    <button type="button" @onclick="CancelEdit" class="md-btn-cancel">Cancel</button>
+                                                </div>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Mobile Card View -->
+            <div class="md-mobile-list">
+                @if (UnitsList == null || !UnitsList.Any())
+                {
+                    <div class="md-mobile-card text-center py-12">
+                        <p class="text-sm text-gray-500">No units yet.</p>
+                        @if (CanManage)
+                        {
+                            <p class="text-xs text-gray-400 mt-1">Add a unit above to organize your products' measurements.</p>
+                        }
+                    </div>
+                }
+                else
+                {
+                    int index = (CurrentPage - 1) * 10;
+                    foreach (var unit in UnitsList)
+                    {
+                        index++;
+                        bool isEditing = EditingUnitId == unit.Id;
+                        
+                        @if (!isEditing)
+                        {
+                            <div class="md-mobile-card">
+                                <div class="md-mobile-header">
+                                    <div>
+                                        <span class="md-mobile-num">#@index</span>
+                                        <h4 class="md-mobile-name">@unit.Name</h4>
+                                    </div>
+                                    <span @onclick="() => OpenProductsModal(unit.Id, unit.Name)" class="md-badge-count">
+                                        @unit.ProductsCount items
+                                    </span>
+                                </div>
+                                
+                                @if (CanManage)
+                                {
+                                    <div class="md-mobile-actions">
+                                        <button type="button" @onclick="() => StartEdit(unit)"
+                                                class="md-btn-edit">
+                                            Edit
+                                        </button>
+                                        <button type="button" @onclick="() => DeleteUnit(unit.Id)"
+                                                class="md-btn-delete">
+                                            Delete
+                                        </button>
+                                    </div>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="md-mobile-edit-card">
+                                <p class="md-hint mb-3">* Wajib diisi</p>
+                                <form @onsubmit="() => UpdateUnit(unit.Id)" class="space-y-4">
+                                    <div>
+                                        <label class="md-label">Name <span class="required">*</span></label>
+                                        <input type="text" @bind="EditModel.name" required
+                                               class="md-input">
+                                    </div>
+                                    <div class="md-mobile-actions">
+                                        <button type="submit" class="md-btn-save">Save</button>
+                                        <button type="button" @onclick="CancelEdit" class="md-btn-cancel">Cancel</button>
+                                    </div>
+                                </form>
+                            </div>
+                        }
+                    }
+                }
+            </div>
+            
+            @if (TotalPages > 1)
+            {
+                <div class="md-pagination">
+                    <span class="md-pagination-info">Halaman @CurrentPage dari @TotalPages</span>
+                    <div class="md-pagination-nav">
+                        <button disabled="@(CurrentPage == 1)" @onclick="() => LoadData(CurrentPage - 1)" class="md-pagination-btn">Prev</button>
+                        <button disabled="@(CurrentPage == TotalPages)" @onclick="() => LoadData(CurrentPage + 1)" class="md-pagination-btn">Next</button>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<ProductsModal 
+    Show="ShowProductsModal" 
+    OnClose="CloseProductsModal" 
+    Title="@ModalTitle" 
+    Type="unit" 
+    TargetId="ModalTargetId" 
+    CanManage="CanManage" 
+    OnProductDeleted="() => LoadData(CurrentPage)" />
+
+@code {
+    private List<UnitDto>? UnitsList;
+    private int CurrentPage = 1;
+    private int TotalPages = 1;
+    
+    private UnitViewModel Model = new();
+    private UnitViewModel EditModel = new();
+    private int? EditingUnitId;
+    
+    private string? ErrorMessage;
+    private string? SuccessMessage;
+    private bool CanManage = false;
+    private bool IsSubmitting = false;
+    private string LoadingMessage = "Memuat data...";
+
+    private bool ShowProductsModal = false;
+    private string ModalTitle = "";
+    private int ModalTargetId;
+
+    private async Task OpenProductsModal(int id, string name)
+    {
+        ModalTargetId = id;
+        ModalTitle = $"Products with Unit: {name}";
+        ShowProductsModal = true;
+    }
+
+    private void CloseProductsModal()
+    {
+        ShowProductsModal = false;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        
+        CanManage = authState.User.HasPermission(WMS_UnitedTracors_Blazor.Helpers.Permissions.MasterDataManage);
+
+        await LoadData(1);
+    }
+
+    private async Task LoadData(int page)
+    {
+        IsSubmitting = true;
+        LoadingMessage = "Memuat data unit...";
+        StateHasChanged();
+        try
+        {
+            CurrentPage = page;
+            var result = await UnitService.GetUnitsAsync(CurrentPage, 10);
+            UnitsList = result.Units;
+            TotalPages = result.TotalPages;
+        }
+        finally
+        {
+            IsSubmitting = false;
+        }
+    }
+
+    private async Task SaveUnit()
+    {
+        if (string.IsNullOrWhiteSpace(Model.name))
+        {
+            ErrorMessage = "Nama unit wajib diisi.";
+            return;
+        }
+
+        ErrorMessage = null;
+        SuccessMessage = null;
+        IsSubmitting = true;
+        LoadingMessage = "Menyimpan unit baru...";
+        StateHasChanged();
+
+        try
+        {
+            string? error = await UnitService.CreateUnitAsync(Model);
+
+            if (error != null)
+            {
+                ErrorMessage = error;
+            }
+            else
+            {
+                SuccessMessage = "Unit berhasil ditambahkan.";
+                Model = new UnitViewModel(); // Reset form
+                await LoadData(CurrentPage);
+            }
+        }
+        finally
+        {
+            IsSubmitting = false;
+        }
+    }
+
+    private void StartEdit(UnitDto unit)
+    {
+        EditingUnitId = unit.Id;
+        EditModel = new UnitViewModel { name = unit.Name };
+        ErrorMessage = null;
+        SuccessMessage = null;
+    }
+
+    private void CancelEdit()
+    {
+        EditingUnitId = null;
+    }
+
+    private async Task UpdateUnit(int id)
+    {
+        if (string.IsNullOrWhiteSpace(EditModel.name))
+        {
+            ErrorMessage = "Nama unit wajib diisi.";
+            return;
+        }
+
+        ErrorMessage = null;
+        SuccessMessage = null;
+        IsSubmitting = true;
+        LoadingMessage = "Menyimpan perubahan unit...";
+        StateHasChanged();
+
+        try
+        {
+            string? error = await UnitService.UpdateUnitAsync(id, EditModel);
+
+            if (error != null)
+            {
+                ErrorMessage = error;
+            }
+            else
+            {
+                SuccessMessage = "Unit berhasil diupdate.";
+                EditingUnitId = null;
+                await LoadData(CurrentPage);
+            }
+        }
+        finally
+        {
+            IsSubmitting = false;
+        }
+    }
+
+    private async Task DeleteUnit(int id)
+    {
+        bool confirmed = await JSRuntime.InvokeAsync<bool>("confirm", "Apakah Anda yakin ingin menghapus unit ini?");
+        if (confirmed)
+        {
+            IsSubmitting = true;
+            LoadingMessage = "Menghapus unit...";
+            StateHasChanged();
+            try
+            {
+                await UnitService.DeleteUnitAsync(id);
+                SuccessMessage = "Unit berhasil dihapus.";
+                await LoadData(CurrentPage);
+            }
+            finally
+            {
+                IsSubmitting = false;
+            }
+        }
+    }
+}

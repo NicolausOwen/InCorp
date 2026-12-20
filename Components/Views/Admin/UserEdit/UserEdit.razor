@@ -1,0 +1,325 @@
+@page "/User/Edit/{Id:int}"
+@using UT_WMSDotnet.Models
+@using UT_WMSDotnet.ViewModels
+@using WMS_UnitedTracors_Blazor.Services
+@using System.Security.Claims
+@inject UserService UserService
+@inject DivisionService DivisionService
+@inject CategoryService CategoryService
+@inject AdminRoleService AdminRoleService
+@inject NavigationManager Navigation
+@inject Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider AuthStateProvider
+@inject IJSRuntime JSRuntime
+@rendermode InteractiveServer
+
+<PageTitle>Sistem Inventaris - Ubah Pengguna</PageTitle>
+
+<LoadingOverlay IsVisible="IsSubmitting" Message="Menyimpan perubahan akun pengguna..." SubMessage="Mohon tunggu sebentar..." />
+
+<div class="user-form-page">
+    <div class="user-form-wrap">
+        
+        @* Back Link / Breadcrumbs *@
+        <div>
+            <button type="button" @onclick="GoBack" class="btn-back-link">
+                <svg style="width: 1rem; height: 1rem;" stroke="currentColor" fill="none" stroke-width="2" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                Back to User List
+            </button>
+        </div>
+
+        @if (!string.IsNullOrEmpty(ErrorMessage))
+        {
+            <div class="form-alert-danger" role="alert">
+                <svg style="width: 1rem; height: 1rem; flex-shrink: 0;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                @ErrorMessage
+            </div>
+        }
+
+        @if (IsLoading)
+        {
+            <div class="user-state-card">
+                <p style="color: #6b7280; font-size: 0.875rem; margin: 0;">Loading user details...</p>
+            </div>
+        }
+        else if (TargetUser == null)
+        {
+            <div class="user-state-card">
+                <h3 class="not-found-title">Pengguna Tidak Ditemukan</h3>
+                <p class="not-found-subtitle">ID pengguna yang diminta tidak ada atau sudah dihapus.</p>
+            </div>
+        }
+        else
+        {
+            <div class="user-form-card">
+                <div class="user-form-header">
+                    <div>
+                        <h3 class="user-form-title">Ubah Pengguna: @TargetUser.name</h3>
+                        <p class="user-form-subtitle">Perbarui data pengguna, kredensial, peran, dan cakupan kategori.</p>
+                    </div>
+                    <span class="user-id-badge">
+                        ID: #@TargetUser.id
+                    </span>
+                </div>
+                
+                <form @onsubmit="UpdateUser" class="user-form-body">
+                    
+                    @* Section 1: Account Details *@
+                    <div>
+                        <h4 class="form-section-title">Informasi Akun</h4>
+                        <div class="form-grid-2">
+                            <div>
+                                <label class="field-label">Full Name <span style="color: #ef4444;">*</span></label>
+                                <input type="text" @bind="EditModel.name" required class="field-input">
+                            </div>
+                            <div>
+                                <label class="field-label">Email Address <span style="color: #ef4444;">*</span></label>
+                                <input type="email" @bind="EditModel.email" required class="field-input">
+                            </div>
+                            <div>
+                                <label class="field-label">NRP <span style="color: #9ca3af; font-weight: 400; text-transform: none;">(Optional)</span></label>
+                                <input type="text" @bind="EditModel.nrp" class="field-input">
+                            </div>
+                            <div>
+                                <label class="field-label">New Password <span style="color: #9ca3af; font-weight: 400; text-transform: none;">(Kosongkan jika tidak diubah)</span></label>
+                                <input type="password" @bind="EditPassword" placeholder="New Password" class="field-input">
+                            </div>
+                            <div>
+                                <label class="field-label">Poin</label>
+                                <input type="number" @bind="EditModel.poin" placeholder="Poin"
+                                       class="field-input @(string.IsNullOrEmpty(PoinError) ? "" : "has-error")">
+                                @if (!string.IsNullOrEmpty(PoinError))
+                                {
+                                    <div class="error-badge">
+                                        <svg style="width: 0.875rem; height: 0.875rem; flex-shrink: 0; margin-top: 0.125rem;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                                        <span>@PoinError</span>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+
+                    @* Section 2: Role, Division & Category Scope *@
+                    <div>
+                        <h4 class="form-section-title">Organisasi & Hak Akses</h4>
+                        <div class="form-grid-2">
+                            <div>
+                                <label class="field-label">Division <span style="color: #ef4444;">*</span></label>
+                                <select @bind="EditModel.division_id" class="field-select">
+                                    <option value="">-- No Division --</option>
+                                    @if (DivisionsList != null)
+                                    {
+                                        foreach (var division in DivisionsList)
+                                        {
+                                            <option value="@(division.Id)">@(division.Name)</option>
+                                        }
+                                    }
+                                </select>
+                            </div>
+                            <div>
+                                <label class="field-label">Role <span style="color: #ef4444;">*</span></label>
+                                <select @bind="EditModel.role" required class="field-select">
+                                    @if (!string.IsNullOrEmpty(EditModel.role) && !RoleNames.Contains(EditModel.role))
+                                    {
+                                        <option value="@EditModel.role">@EditModel.role (legacy)</option>
+                                    }
+                                    @foreach (var r in RoleNames)
+                                    {
+                                        <option value="@r">@r</option>
+                                    }
+                                </select>
+                            </div>
+                            <div style="grid-column: 1 / -1;">
+                                <label class="field-label">Category Scope (Akses Kategori)</label>
+                                <div class="scope-box">
+                                    <label class="scope-global-label">
+                                        <input type="checkbox" checked="@(EditCategoryIds.Contains(0))" @onchange="@(e => ToggleCategory(0, e.Value))" style="accent-color: var(--ut-gold, #e8a000);" />
+                                        <span>All Categories (Global)</span>
+                                    </label>
+                                    <p class="scope-hint">Pilih "All Categories" jika user memiliki akses penuh ke seluruh kategori produk.</p>
+                                    <div class="scope-grid">
+                                        @if (CategoriesList != null)
+                                        {
+                                            foreach (var cat in CategoriesList)
+                                            {
+                                                <label class="scope-item-label @(EditCategoryIds.Contains(0) ? "disabled-look" : "")">
+                                                    <input type="checkbox" checked="@(EditCategoryIds.Contains(cat.Id))" @onchange="@(e => ToggleCategory(cat.Id, e.Value))" disabled="@(EditCategoryIds.Contains(0))" style="accent-color: var(--ut-gold, #e8a000);" />
+                                                    <span>@cat.Name</span>
+                                                </label>
+                                            }
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    @* Action Buttons *@
+                    <div class="form-actions">
+                        <button type="button" @onclick="GoBack" class="btn-cancel">
+                            Cancel
+                        </button>
+                        <button type="submit" class="btn-submit">
+                            Save Changes
+                        </button>
+                    </div>
+                </form>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private User? TargetUser;
+    private UserUpdateViewModel EditModel = new();
+    private List<DivisionDto>? DivisionsList;
+    private List<CategoryDto>? CategoriesList;
+    private List<string> RoleNames = new();
+    private List<int> EditCategoryIds = new() { 0 };
+    private string? EditPassword;
+
+    private string? ErrorMessage;
+    private bool IsLoading = true;
+    private bool IsSubmitting = false;
+    private string? PoinError;
+
+    private int CurrentUserId = 0;
+    private string? UserRole;
+    private string CurrentUsername = "System";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+
+        if (user.Identity != null && user.Identity.IsAuthenticated)
+        {
+            if (int.TryParse(user.FindFirst(ClaimTypes.NameIdentifier)?.Value, out int id))
+                CurrentUserId = id;
+            UserRole = user.FindFirst(ClaimTypes.Role)?.Value;
+            CurrentUsername = user.FindFirst(ClaimTypes.Name)?.Value ?? "System";
+        }
+
+        if (!user.HasPermission(WMS_UnitedTracors_Blazor.Helpers.Permissions.UsersManage))
+        {
+            Navigation.NavigateTo("/User");
+            return;
+        }
+
+        var divsResult = await DivisionService.GetDivisionsAsync(1, 100);
+        DivisionsList = divsResult.Divisions;
+
+        var catsResult = await CategoryService.GetCategoriesAsync(1, 1000);
+        CategoriesList = catsResult.Categories;
+
+        RoleNames = await AdminRoleService.GetActiveRoleNamesAsync();
+
+        await LoadUserData();
+    }
+
+    private async Task LoadUserData()
+    {
+        IsLoading = true;
+        TargetUser = await UserService.GetUserByIdAsync(Id);
+
+        if (TargetUser != null)
+        {
+            EditModel = new UserUpdateViewModel
+            {
+                name = TargetUser.name ?? "",
+                email = TargetUser.email ?? "",
+                nrp = TargetUser.nrp,
+                poin = TargetUser.poin,
+                role = TargetUser.role ?? (RoleNames.Count > 0 ? RoleNames[0] : "User"),
+                division_id = TargetUser.division_id
+            };
+            EditCategoryIds = await AdminRoleService.GetUserCategoryAssignmentsAsync(TargetUser.id);
+        }
+
+        IsLoading = false;
+    }
+
+    private void ToggleCategory(int categoryId, object? isCheckedObj)
+    {
+        bool isChecked = isCheckedObj is bool b && b;
+        if (categoryId == 0)
+        {
+            if (isChecked)
+            {
+                EditCategoryIds.Clear();
+                EditCategoryIds.Add(0);
+            }
+            else
+            {
+                EditCategoryIds.Remove(0);
+            }
+        }
+        else
+        {
+            if (isChecked)
+            {
+                EditCategoryIds.Remove(0);
+                if (!EditCategoryIds.Contains(categoryId))
+                    EditCategoryIds.Add(categoryId);
+            }
+            else
+            {
+                EditCategoryIds.Remove(categoryId);
+            }
+        }
+    }
+
+    private async Task UpdateUser()
+    {
+        if (string.IsNullOrWhiteSpace(EditModel.name) || string.IsNullOrWhiteSpace(EditModel.email))
+        {
+            ErrorMessage = "Nama dan Email wajib diisi.";
+            return;
+        }
+
+        if (EditModel.poin > 1000)
+        {
+            PoinError = "Poin tidak boleh melebihi 1000.";
+            ErrorMessage = "Periksa kembali input Anda.";
+            return;
+        }
+        else
+        {
+            PoinError = null;
+        }
+
+        ErrorMessage = null;
+        IsSubmitting = true;
+
+        try
+        {
+            EditModel.password = EditPassword;
+            var error = await UserService.UpdateUserAsync(Id, EditModel, CurrentUserId, UserRole);
+            if (error != null)
+            {
+                ErrorMessage = error;
+            }
+            else
+            {
+                await AdminRoleService.SaveUserCategoryAssignmentsAsync(Id, EditModel.role, EditCategoryIds, CurrentUsername);
+                Navigation.NavigateTo("/User");
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = "Gagal memperbarui user: " + ex.Message;
+        }
+        finally
+        {
+            IsSubmitting = false;
+        }
+    }
+
+    private void GoBack()
+    {
+        Navigation.NavigateTo("/User");
+    }
+}
+

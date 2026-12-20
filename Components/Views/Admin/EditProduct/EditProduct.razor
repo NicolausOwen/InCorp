@@ -1,0 +1,773 @@
+@page "/editproduct/{Id:int}"
+@page "/Product/Edit/{Id:int}"
+@page "/Product-Edit/{Id:int}"
+@using UT_WMSDotnet.ViewModels
+@using WMS_UnitedTracors_Blazor.Services
+@using UT_WMSDotnet.Models
+@inject ProductService ProductService
+@inject CategoryService CategoryService
+@inject LocationService LocationService
+@inject UnitService UnitService
+@inject NavigationManager NavigationManager
+@inject IJSRuntime JSRuntime
+@inject Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider AuthStateProvider
+@rendermode InteractiveServer
+
+<PageTitle>Sistem Inventaris - Ubah Barang</PageTitle>
+
+<LoadingOverlay IsVisible="IsSubmitting" Message="Menyimpan Perubahan Produk..." SubMessage="Mohon tunggu sebentar..." />
+
+
+<header class="product-page-header">
+    <div class="product-page-container" style="padding-top: 0; padding-bottom: 0;">
+        <div class="mb-1">
+            <h1 class="product-page-title">Ubah <span class="brand-accent">Barang</span></h1>
+            <div class="product-page-date">@DateTime.Now.ToString("dddd, dd MMMM yyyy")</div>
+        </div>
+    </div>
+</header>
+
+<div class="product-page-container">
+    @if (IsLoading)
+    {
+        <div class="product-loading-box">
+            <div class="loading-spinner"></div>
+            Memuat detail barang...
+        </div>
+    }
+    else if (ProductNotFound)
+    {
+        <div class="product-not-found-card">
+            <svg style="width: 3rem; height: 3rem; color: #d1d5db; margin-bottom: 1rem;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            <h3>Barang Tidak Ditemukan</h3>
+            <p>Barang yang ingin diubah tidak ada atau sudah dihapus.</p>
+            <button @onclick="NavigateBack" class="btn-ut btn-ut-primary">Kembali ke Daftar</button>
+        </div>
+    }
+    else
+    {
+        <div class="form-card">
+            <div class="form-card-header">
+                <button @onclick="NavigateBack" class="btn-back">
+                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 1rem; height: 1rem;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
+                </button>
+                <div class="card-title-group">
+                    <h3>Ubah Barang</h3>
+                    <p>Perbarui data barang di bawah ini. <span class="required-tag">* Wajib diisi</span></p>
+                </div>
+            </div>
+            <div class="form-card-body">
+                <EditForm Model="Model" OnValidSubmit="HandleSubmit" FormName="EditProductForm">
+                    <AntiforgeryToken />
+                    <DataAnnotationsValidator />
+                    
+                    @if (!string.IsNullOrEmpty(ErrorMessage))
+                    {
+                        <div class="form-alert-error" role="alert">
+                            @ErrorMessage
+                        </div>
+                    }
+
+                    <div class="form-stack">
+                        @* SKU *@
+                        <div class="form-group">
+                            <div class="sku-label-row">
+                                <label class="form-label" style="margin-bottom: 0;">SKU <span class="required">*</span></label>
+                            </div>
+                            <InputText @bind-Value="Model.sku" required class="form-input" />
+                            <ValidationMessage For="@(() => Model.sku)" class="validation-error" />
+                        </div>
+
+                        @* Jenis barcode disembunyikan: fitur barcode tidak dipakai *@
+                        <div class="form-group" style="display:none">
+                            <label class="form-label">Jenis Barcode <span class="required">*</span></label>
+                            <InputSelect @bind-Value="Model.barcode_type" required class="form-select">
+                                <option value="TYPE_CODE_128">Code 128 (Disarankan)</option>
+                                <option value="TYPE_CODE_39">Code 39</option>
+                                <option value="TYPE_EAN_13">EAN-13</option>
+                                <option value="TYPE_UPC_A">UPC-A</option>
+                            </InputSelect>
+                            <ValidationMessage For="@(() => Model.barcode_type)" class="validation-error" />
+                        </div>
+
+                        @* Product Name & Point Value *@
+                        <div class="form-row-3">
+                            <div class="form-group">
+                                <label class="form-label">Nama Barang <span class="required">*</span></label>
+                                <InputText @bind-Value="Model.name" required class="form-input" />
+                                <ValidationMessage For="@(() => Model.name)" class="validation-error" />
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Nilai Poin <span class="required">*</span></label>
+                                <InputNumber @bind-Value="Model.value" min="0" placeholder="0" class="form-input" />
+                                <ValidationMessage For="@(() => Model.value)" class="validation-error" />
+                            </div>
+                        </div>
+
+                        @* Unit *@
+                        <div class="form-group">
+                            <label class="form-label">Satuan <span class="required">*</span></label>
+                            @if (ShowNewUnitInput)
+                            {
+                                <div class="unit-custom-wrapper">
+                                    <InputText @bind-Value="Model.unit" placeholder="Ketik satuan baru..." class="form-input" />
+                                    <button type="button" @onclick="CancelNewUnit" class="unit-cancel-btn" title="Batal dan pilih yang ada">
+                                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 1rem; height: 1rem;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                                    </button>
+                                </div>
+                            }
+                            else
+                            {
+                                <InputSelect Value="SelectedUnitOption" ValueExpression="() => SelectedUnitOption" ValueChanged="(string val) => HandleUnitSelect(val)" required class="form-select">
+                                    <option value="">Pilih satuan</option>
+                                    @if (Units != null)
+                                    {
+                                        @foreach(var u in Units)
+                                        {
+                                            <option value="@u.Name">@u.Name</option>
+                                        }
+                                    }
+                                    <option value="NEW_UNIT_OPTION" style="font-weight: bold; color: #111827; background: #f3f4f6;">+ Ketik Satuan Baru...</option>
+                                </InputSelect>
+                            }
+                            <ValidationMessage For="@(() => Model.unit)" class="validation-error" />
+                        </div>
+
+                        @* Category & Transaction Type *@
+                        <div class="form-row-2">
+                            <div class="form-group">
+                                <label class="form-label">Kategori <span class="required">*</span></label>
+                                <InputSelect @bind-Value="Model.category_id" required class="form-select">
+                                    <option value="0">Pilih kategori (wajib)</option>
+                                    @if (Categories != null)
+                                    {
+                                        @foreach(var cat in Categories)
+                                        {
+                                            <option value="@cat.Id">@cat.Name</option>
+                                        }
+                                    }
+                                </InputSelect>
+                                <ValidationMessage For="@(() => Model.category_id)" class="validation-error" />
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Jenis Transaksi</label>
+                                <InputSelect @bind-Value="Model.transaction_type" class="form-select">
+                                    <option value="BOTH">Bawaan (Pinjam &amp; Ambil)</option>
+                                    <option value="BORROW">Peminjaman (khusus pinjam)</option>
+                                    <option value="REQUEST">Permintaan (khusus ambil)</option>
+                                </InputSelect>
+                                <ValidationMessage For="@(() => Model.transaction_type)" class="validation-error" />
+                            </div>
+                        </div>
+
+                        @* Description *@
+                        <div class="form-group">
+                            <label class="form-label">Deskripsi Barang</label>
+                            <InputTextArea @bind-Value="Model.description" rows="4" placeholder="Tuliskan kondisi, spesifikasi, atau catatan penting barang..." class="form-textarea"></InputTextArea>
+                            <ValidationMessage For="@(() => Model.description)" class="validation-error" />
+                            <p class="form-hint">Deskripsi ini membantu tim persetujuan dan gudang memahami kondisi / catatan barang.</p>
+                        </div>
+
+
+                        @* Location & Position Image *@
+                        <div class="form-row-2">
+                            <div class="form-group">
+                                <label class="form-label">Lokasi</label>
+                                <InputSelect @bind-Value="Model.location_id" class="form-select">
+                                    <option value="">Pilih lokasi (opsional)</option>
+                                    @if (Locations != null)
+                                    {
+                                        @foreach(var loc in Locations)
+                                        {
+                                            <option value="@loc.Id">@loc.Name</option>
+                                        }
+                                    }
+                                </InputSelect>
+                                <ValidationMessage For="@(() => Model.location_id)" class="validation-error" />
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Foto Posisi</label>
+                                <div class="position-image-row">
+                                    @if (product != null && !string.IsNullOrEmpty(product.position_image) && !Model.remove_position_image)
+                                    {
+                                        <div class="image-preview-badge-box">
+                                            <img src="@ImageHelper.Resolve(product.position_image)" alt="Position" />
+                                            <button type="button" @onclick="() => Model.remove_position_image = true" class="btn-remove-image-corner">
+                                                <svg style="width: 0.625rem; height: 0.625rem;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                                            </button>
+                                        </div>
+                                    }
+                                    @if (positionPreviewUrl != null)
+                                    {
+                                        <div class="image-preview-badge-box">
+                                            <img src="@positionPreviewUrl" alt="Preview" />
+                                        </div>
+                                    }
+                                    <div style="flex: 1;">
+                                        <InputFile OnChange="HandlePositionImageSelected" accept="image/jpg,image/jpeg,image/png,image/webp" class="file-upload-input" />
+                                    </div>
+                                </div>
+                                <ValidationMessage For="@(() => Model.position_image)" class="validation-error" />
+                            </div>
+                        </div>
+
+                        @* Product Images *@
+                        <div class="form-group">
+                            <label class="form-label">Foto Barang</label>
+                            @if (existingImages.Any())
+                            {
+                                <div class="existing-images-row">
+                                    @foreach (var img in existingImages)
+                                    {
+                                        <div class="image-preview-badge-box">
+                                            <img src="@ImageHelper.Resolve(img)" alt="Product Image" />
+                                            <button type="button" @onclick="() => RemoveExistingImage(img)" class="btn-remove-image-corner">
+                                                <svg style="width: 0.75rem; height: 0.75rem;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                                            </button>
+                                        </div>
+                                    }
+                                </div>
+                            }
+
+                            <div style="display: flex; align-items: center; gap: 0.75rem;">
+                                @if (imagePreviews.Any())
+                                {
+                                    <div style="display: flex; flex-wrap: wrap; gap: 0.5rem;">
+                                        @foreach (var prev in imagePreviews)
+                                        {
+                                            <div class="image-preview-badge-box">
+                                                <img src="@prev" alt="New Preview" />
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                                <div style="flex: 1;">
+                                    <InputFile OnChange="HandleImageSelected" multiple accept="image/jpg,image/jpeg,image/png,image/webp" class="file-upload-input" />
+                                    <p class="form-hint">Unggah satu atau beberapa foto barang baru. JPG, PNG, atau WebP, maksimal 10 MB per foto.</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        @* Stock Info *@
+                        <div class="stock-info-card">
+                            <p class="stock-info-title">Informasi Stok</p>
+                            <div class="form-row-2">
+                                <div class="form-group">
+                                    <label class="form-label">Stok Awal <span class="required">*</span></label>
+                                    <InputNumber @bind-Value="Model.initial_stock" required min="0" class="form-input" style="background-color: #ffffff;" />
+                                    <ValidationMessage For="@(() => Model.initial_stock)" class="validation-error" />
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Stok Terkini <span class="required">*</span></label>
+                                    <InputNumber @bind-Value="Model.current_stock" required min="0" class="form-input" style="background-color: #ffffff;" />
+                                    <ValidationMessage For="@(() => Model.current_stock)" class="validation-error" />
+                                </div>
+                            </div>
+                        </div>
+
+                        @* Product Variants *@
+                        <div class="variants-container">
+                            <div class="variants-header-bar">
+                                <div>
+                                    <h4>Varian Barang</h4>
+                                    <p>Atur ukuran, warna, serta stok dan foto khusus untuk barang ini.</p>
+                                </div>
+                                <button type="button" @onclick="AddColorGroup" class="btn-add-variant">
+                                    + Tambah Varian
+                                </button>
+                            </div>
+                            
+                            <div>
+                                @foreach (var group in VariantGroups)
+                                {
+                                    <div class="variant-card">
+                                        <div class="variant-card-header">
+                                            <h5 class="variant-group-title">VARIAN WARNA</h5>
+                                            <button type="button" @onclick="() => RemoveColorGroup(group)" class="btn-remove-group">Hapus Warna</button>
+                                        </div>
+                                        
+                                        <div class="variant-card-grid">
+                                            <!-- Left Column: Color Name and Image -->
+                                            <div class="form-stack" style="gap: 1rem;">
+                                                <div class="form-group">
+                                                    <label class="form-label">Nama Warna</label>
+                                                    <InputText @bind-Value="group.ColorName" placeholder="Contoh: Hijau" class="form-input" style="background-color: #ffffff;" />
+                                                </div>
+                                                <div class="form-group">
+                                                    <label class="form-label">Foto Varian Warna</label>
+                                                    <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+                                                        @if (!string.IsNullOrEmpty(group.ImagePreviewUrl))
+                                                        {
+                                                            <div class="variant-image-preview-box">
+                                                                <img src="@group.ImagePreviewUrl" />
+                                                            </div>
+                                                        }
+                                                        else if (!string.IsNullOrEmpty(group.ExistingImage))
+                                                        {
+                                                            <div class="variant-image-preview-box">
+                                                                <img src="@ImageHelper.Resolve(group.ExistingImage)" />
+                                                            </div>
+                                                        }
+                                                        else
+                                                        {
+                                                            <div class="variant-image-preview-box variant-image-placeholder" style="background-color: #f9fafb;">
+                                                                <svg style="width: 2rem; height: 2rem;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                                                            </div>
+                                                        }
+                                                        <InputFile OnChange="@(e => HandleGroupImageSelected(e, group))" accept="image/*" class="file-upload-input" />
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            
+                                            <!-- Right Column: Sizes & Stock -->
+                                            <div>
+                                                <label class="form-label" style="margin-bottom: 0.75rem;">Ukuran & Stok <span class="required">*</span></label>
+                                                <div class="variant-sizes-list">
+                                                    @foreach (var size in group.Sizes)
+                                                    {
+                                                        <div class="variant-size-row">
+                                                            <InputText @bind-Value="size.Size" placeholder="Size (e.g. L, XL)" class="form-input size-name-input" style="background-color: #ffffff; flex: 1 1 auto; min-width: 4.5rem; padding: 0.5rem 0.625rem;" />
+                                                            <InputNumber @bind-Value="size.Stock" min="0" placeholder="Stock" class="form-input size-stock-input" style="background-color: #ffffff; width: 5.5rem; flex: 0 0 5.5rem; padding: 0.5rem 0.5rem;" />
+                                                            @if (IsSuperAdmin)
+                                                            {
+                                                                <label class="hide-size-checkbox-label" title="@(size.IsHidden ? "Tidak tampil di daftar barang" : "Tampil di daftar barang")">
+                                                                    <InputCheckbox @bind-Value="size.IsHidden" class="checkbox-input" style="margin: 0; width: 1rem; height: 1rem;" />
+                                                                    <span class="hide-size-tag @(size.IsHidden ? "is-hidden" : "is-visible")">Hide</span>
+                                                                </label>
+                                                            }
+                                                            <button type="button" @onclick="() => RemoveSize(group, size)" class="btn-remove-size">
+                                                                <svg style="width: 1.25rem; height: 1.25rem;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                                                            </button>
+                                                        </div>
+                                                    }
+                                                </div>
+                                                <button type="button" @onclick="() => AddSize(group)" class="btn-add-size">
+                                                    <span>+</span> Tambah Ukuran
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                        
+                        <div class="form-actions-bar">
+                            <button type="button" @onclick="NavigateBack" class="btn-cancel">Batal</button>
+                            <button type="submit" disabled="@IsSubmitting" class="btn-submit-update">
+                                @if (IsSubmitting)
+                                {
+                                    <div class="loading-spinner" style="width: 1rem; height: 1rem; border-color: #ffffff; border-top-color: transparent; border-bottom-color: #ffffff; margin-bottom: 0;"></div>
+                                    <span>Processing...</span>
+                                }
+                                else
+                                {
+                                    <span>Simpan Perubahan</span>
+                                }
+                            </button>
+                        </div>
+                    </div>
+                </EditForm>
+            </div>
+        </div>
+    }
+</div>
+
+@if (IsBarcodeModalOpen)
+{
+    <div class="modal-overlay" @onclick="CloseBarcodeModal">
+        <div class="modal-dialog" @onclick:stopPropagation>
+            <div class="modal-header-row">
+                <div class="modal-title-group">
+                    <h3>Barcode Barang</h3>
+                    <p>Pratinjau barcode untuk SKU: <span class="sku-text">@Model.sku</span></p>
+                </div>
+                <button type="button" @onclick="CloseBarcodeModal" class="btn-modal-close">
+                    <svg style="width: 1.25rem; height: 1.25rem;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            
+            <div class="barcode-canvas-box">
+                @{
+                    var barcodeDataUrl = GetBarcodeImage(Model.sku, Model.barcode_type);
+                }
+                @if (!string.IsNullOrEmpty(barcodeDataUrl))
+                {
+                    <img src="@barcodeDataUrl" alt="@Model.sku" class="barcode-render-img" />
+                    <span class="barcode-sku-badge">@Model.sku</span>
+                    <span class="barcode-type-pill">Tipe: @(Model.barcode_type ?? "Code 128")</span>
+                }
+                else
+                {
+                    <span style="font-size: 0.875rem; color: #6b7280; padding: 1.5rem 0;">Gagal memuat pratinjau barcode.</span>
+                }
+            </div>
+            <div class="modal-footer-row">
+                <button type="button" @onclick="CloseBarcodeModal" class="btn-modal-dismiss">
+                    Tutup Pratinjau
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private ProductUpdateViewModel Model = new();
+    private List<WMS_UnitedTracors_Blazor.Services.CategoryDto>? Categories;
+    private List<WMS_UnitedTracors_Blazor.Services.LocationDto>? Locations;
+    private List<WMS_UnitedTracors_Blazor.Services.UnitDto>? Units;
+    private Product? product;
+    
+    private string? ErrorMessage;
+    private bool IsSubmitting;
+    private bool IsLoading = true;
+    private bool ProductNotFound = false;
+    private bool IsSuperAdmin = false;
+
+    private IReadOnlyList<Microsoft.AspNetCore.Components.Forms.IBrowserFile>? selectedImages;
+    private List<string> imagePreviews = new();
+    private List<string> existingImages = new();
+    private Microsoft.AspNetCore.Components.Forms.IBrowserFile? selectedPositionImage;
+    private string? positionPreviewUrl;
+
+    private List<VariantGroupUI> VariantGroups = new();
+
+    private bool ShowNewUnitInput = false;
+    private string SelectedUnitOption = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+        if (user.Identity == null || !user.Identity.IsAuthenticated)
+        {
+            NavigationManager.NavigateTo("/login");
+            return;
+        }
+
+        var role = user.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value;
+        IsSuperAdmin = role == "superadmin" || string.Equals(role, "Super Admin", StringComparison.OrdinalIgnoreCase);
+
+        
+        if (!user.HasPermission(WMS_UnitedTracors_Blazor.Helpers.Permissions.ProductsManage))
+        {
+            NavigationManager.NavigateTo("/");
+            return;
+        }
+
+        var catResult = await CategoryService.GetCategoriesAsync(1, 100);
+        var locResult = await LocationService.GetLocationsAsync(1, 100);
+        var unitResult = await UnitService.GetUnitsAsync(1, 100);
+        
+        product = await ProductService.GetProductByIdAsync(Id);
+
+        Categories = catResult.Categories;
+        Locations = locResult.Locations;
+        Units = unitResult.Units;
+
+        if (product == null)
+        {
+            ProductNotFound = true;
+        }
+        else
+        {
+            Model.sku = product.sku;
+            Model.barcode_type = product.barcode_type ?? "TYPE_CODE_128";
+            Model.name = product.name;
+            Model.unit = product.Unit?.name ?? "";
+            SelectedUnitOption = Model.unit;
+            Model.value = product.value;
+            Model.category_id = product.category_id ?? 0;
+            Model.location_id = product.location_id;
+            Model.current_stock = product.current_stock;
+            Model.initial_stock = product.initial_stock;
+            Model.is_hidden = product.is_hidden == 1;
+            Model.description = product.description ?? "";
+            if (product.transaction_type == "BORROW" || product.transaction_type == "REQUEST" || product.transaction_type == "BOTH")
+            {
+                Model.transaction_type = product.transaction_type;
+            }
+            else
+            {
+                Model.transaction_type = "BOTH";
+            }
+
+            Model.variants = product.ProductVariants?.Select(v => new ProductVariantViewModel
+            {
+                id = v.id,
+                sku = v.sku,
+                color = v.color,
+                size = v.size,
+                stock = v.stock,
+                is_hidden = v.is_hidden == 1,
+                existing_image = v.image
+            }).ToList() ?? new List<ProductVariantViewModel>();
+
+            VariantGroups = Model.variants
+                .GroupBy(v => v.color ?? "")
+                .Select(g => new VariantGroupUI
+                {
+                    ColorName = g.Key,
+                    ExistingImage = g.FirstOrDefault(v => !string.IsNullOrEmpty(v.existing_image))?.existing_image,
+                    Sizes = g.Select(v => new VariantSizeUI
+                    {
+                        Id = v.id,
+                        Sku = v.sku,
+                        Size = v.size ?? "",
+                        Stock = v.stock,
+                        IsHidden = v.is_hidden
+                    }).ToList()
+                }).ToList();
+            
+            if (!string.IsNullOrEmpty(product.images))
+            {
+                try { existingImages = System.Text.Json.JsonSerializer.Deserialize<List<string>>(product.images) ?? new List<string>(); }
+                catch { existingImages = new List<string>(); }
+            }
+            else if (!string.IsNullOrEmpty(product.image))
+            {
+                existingImages.Add(product.image);
+            }
+        }
+        
+        IsLoading = false;
+    }
+
+    private void HandleUnitSelect(string val)
+    {
+        if (val == "NEW_UNIT_OPTION")
+        {
+            ShowNewUnitInput = true;
+            Model.unit = "";
+        }
+        else
+        {
+            SelectedUnitOption = val;
+            Model.unit = val;
+            ShowNewUnitInput = false;
+        }
+    }
+
+    private void CancelNewUnit()
+    {
+        ShowNewUnitInput = false;
+        Model.unit = product?.Unit?.name ?? "";
+        SelectedUnitOption = Model.unit;
+    }
+
+
+    private async Task HandleSubmit()
+    {
+        if (Model.category_id == 0)
+        {
+            ErrorMessage = "Pilih kategori.";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(Model.unit))
+        {
+            ErrorMessage = "Isi satuan.";
+            return;
+        }
+
+        IsSubmitting = true;
+        ErrorMessage = null;
+        StateHasChanged();
+
+        if (selectedImages != null && selectedImages.Any())
+        {
+            Model.new_images.Clear();
+            foreach (var imgFile in selectedImages)
+            {
+                var format = "image/jpeg";
+                var compressedImage = await imgFile.RequestImageFileAsync(format, 1024, 1024);
+                Model.new_images.Add(compressedImage);
+            }
+        }
+
+        if (selectedPositionImage != null)
+        {
+            var format = "image/jpeg";
+            var compressedImage = await selectedPositionImage.RequestImageFileAsync(format, 1024, 1024);
+            Model.position_image = compressedImage;
+        }
+
+        Model.variants.Clear();
+        foreach (var group in VariantGroups)
+        {
+            foreach (var size in group.Sizes)
+            {
+                Model.variants.Add(new ProductVariantViewModel
+                {
+                    id = size.Id,
+                    sku = size.Sku,
+                    color = group.ColorName,
+                    size = size.Size,
+                    stock = size.Stock,
+                    is_hidden = size.IsHidden,
+                    existing_image = group.ExistingImage,
+                    image = group.ImageFile,
+                    image_preview_url = group.ImagePreviewUrl
+                });
+            }
+        }
+
+        var result = await ProductService.UpdateProductAsync(Id, Model);
+        
+        IsSubmitting = false;
+
+        if (result == null)
+        {
+            NavigationManager.NavigateTo("/Product?success=updated");
+        }
+        else
+        {
+            ErrorMessage = result;
+        }
+    }
+
+    private async Task HandleImageSelected(Microsoft.AspNetCore.Components.Forms.InputFileChangeEventArgs e)
+    {
+        selectedImages = e.GetMultipleFiles(10);
+        imagePreviews.Clear();
+        var tasks = new List<Task>();
+        foreach (var file in selectedImages)
+        {
+            tasks.Add(LoadImagePreviewAsync(file));
+        }
+        await Task.WhenAll(tasks);
+    }
+
+    private async Task LoadImagePreviewAsync(Microsoft.AspNetCore.Components.Forms.IBrowserFile file)
+    {
+        try
+        {
+            var format = "image/jpeg";
+            var resizedImageFile = await file.RequestImageFileAsync(format, 400, 400);
+            using var ms = new System.IO.MemoryStream();
+            await resizedImageFile.OpenReadStream(maxAllowedSize: 5 * 1024 * 1024).CopyToAsync(ms);
+            imagePreviews.Add($"data:{format};base64,{Convert.ToBase64String(ms.ToArray())}");
+        }
+        catch { }
+    }
+
+    private void RemoveExistingImage(string imagePath)
+    {
+        existingImages.Remove(imagePath);
+        Model.removed_images.Add(imagePath);
+    }
+
+    private async Task HandlePositionImageSelected(Microsoft.AspNetCore.Components.Forms.InputFileChangeEventArgs e)
+    {
+        selectedPositionImage = e.File;
+        var format = "image/jpeg";
+        var resizedImageFile = await e.File.RequestImageFileAsync(format, 400, 400);
+        using var ms = new System.IO.MemoryStream();
+        await resizedImageFile.OpenReadStream(maxAllowedSize: 5 * 1024 * 1024).CopyToAsync(ms);
+        positionPreviewUrl = $"data:{format};base64,{Convert.ToBase64String(ms.ToArray())}";
+    }
+
+    private void AddColorGroup()
+    {
+        var group = new VariantGroupUI();
+        group.Sizes.Add(new VariantSizeUI());
+        VariantGroups.Add(group);
+    }
+
+    private void RemoveColorGroup(VariantGroupUI group)
+    {
+        VariantGroups.Remove(group);
+    }
+
+    private void AddSize(VariantGroupUI group)
+    {
+        group.Sizes.Add(new VariantSizeUI());
+    }
+
+    private void RemoveSize(VariantGroupUI group, VariantSizeUI size)
+    {
+        group.Sizes.Remove(size);
+    }
+
+    private async Task HandleGroupImageSelected(Microsoft.AspNetCore.Components.Forms.InputFileChangeEventArgs e, VariantGroupUI group)
+    {
+        var format = "image/jpeg";
+        var resizedForUpload = await e.File.RequestImageFileAsync(format, 1024, 1024);
+        group.ImageFile = resizedForUpload;
+        
+        var resizedForPreview = await e.File.RequestImageFileAsync(format, 100, 100);
+        using var ms = new System.IO.MemoryStream();
+        await resizedForPreview.OpenReadStream(maxAllowedSize: 5 * 1024 * 1024).CopyToAsync(ms);
+        group.ImagePreviewUrl = $"data:{format};base64,{Convert.ToBase64String(ms.ToArray())}";
+    }
+
+    public class VariantGroupUI
+    {
+        public string ColorName { get; set; } = "";
+        public string? ExistingImage { get; set; }
+        public Microsoft.AspNetCore.Components.Forms.IBrowserFile? ImageFile { get; set; }
+        public string? ImagePreviewUrl { get; set; }
+        public List<VariantSizeUI> Sizes { get; set; } = new();
+    }
+
+    public class VariantSizeUI
+    {
+        public int? Id { get; set; }
+        public string? Sku { get; set; }
+        public string Size { get; set; } = "";
+        public int Stock { get; set; }
+        public bool IsHidden { get; set; }
+    }
+
+    private bool IsBarcodeModalOpen = false;
+
+    private void ShowBarcodeModal()
+    {
+        IsBarcodeModalOpen = true;
+    }
+
+    private void CloseBarcodeModal()
+    {
+        IsBarcodeModalOpen = false;
+    }
+
+    private string GetBarcodeImage(string? sku, string? type)
+    {
+        if (string.IsNullOrEmpty(sku)) return string.Empty;
+        try
+        {
+            var barcodeType = NetBarcode.Type.Code128;
+            if (type == "TYPE_CODE_39") barcodeType = NetBarcode.Type.Code39;
+            else if (type == "TYPE_EAN_13") barcodeType = NetBarcode.Type.EAN13;
+            
+            var barcode = new NetBarcode.Barcode(sku, barcodeType);
+            return $"data:image/png;base64,{barcode.GetBase64Image()}";
+        }
+        catch
+        {
+            try 
+            {
+                var barcode = new NetBarcode.Barcode(sku, NetBarcode.Type.Code128);
+                return $"data:image/png;base64,{barcode.GetBase64Image()}";
+            } 
+            catch 
+            {
+                return string.Empty;
+            }
+        }
+    }
+
+    private async Task NavigateBack()
+    {
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("history.back");
+        }
+        catch
+        {
+            NavigationManager.NavigateTo("/Product");
+        }
+    }
+}
+

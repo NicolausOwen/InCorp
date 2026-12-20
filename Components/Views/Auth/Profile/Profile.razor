@@ -1,0 +1,595 @@
+@page "/Profile"
+@using Microsoft.AspNetCore.Components.Authorization
+@using System.Security.Claims
+@using UT_WMSDotnet.Models
+@using UT_WMSDotnet.ViewModels
+@using WMS_UnitedTracors_Blazor.Services
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@inject ProfileService ProfileService
+@inject DivisionService DivisionService
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager NavigationManager
+@implements IDisposable
+@rendermode InteractiveServer
+
+<PageTitle>Sistem Inventaris - Profil</PageTitle>
+
+<LoadingOverlay IsVisible="IsSubmittingProfile || IsChangingPassword || IsDeleting" Message="@LoadingMessage" SubMessage="Mohon tunggu sebentar..." />
+
+@if (ToastVisible)
+{
+    <div class="profile-toast @(ToastIsError ? "profile-toast--error" : "profile-toast--success")" role="alert">
+        <div class="profile-toast-icon">
+            @if (ToastIsError)
+            {
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+            }
+            else
+            {
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                </svg>
+            }
+        </div>
+        <div class="profile-toast-body">
+            <div class="profile-toast-title">@(ToastTitle)</div>
+            <div class="profile-toast-message">@(ToastMessage)</div>
+        </div>
+        <button type="button" class="profile-toast-close" @onclick="DismissToast" aria-label="Tutup notifikasi">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+        </button>
+    </div>
+}
+
+<div class="profile-page">
+    @* Tombol Back *@
+    <button @onclick="GoBack" class="profile-btn-back">
+        <svg class="profile-btn-back-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
+        </svg>
+        Kembali
+    </button>
+
+    @* Page Header *@
+    <div class="profile-header">
+        <h1 class="profile-title">Profil <span class="profile-title-accent">Saya</span></h1>
+        <div class="profile-subtitle">@(DateTime.Now.ToString("dddd, dd MMMM yyyy", new System.Globalization.CultureInfo("id-ID")))</div>
+    </div>
+
+    @if (User == null)
+    {
+        <div class="p-6 text-center text-gray-500">Loading...</div>
+    }
+    else
+    {
+        @* Profile Card with Avatar *@
+        <div class="profile-card">
+            <div class="profile-card-header">
+                <div class="profile-avatar">
+                    @(User.name?.Substring(0, 1).ToUpper() ?? "U")
+                </div>
+                <div>
+                    <h2 class="profile-name">@(User.name)</h2>
+                    <p class="profile-role">@(User.role)</p>
+                </div>
+            </div>
+
+            <div class="profile-card-body">
+                @* Update Profile Information Form *@
+                <div>
+                    <section>
+                        <header class="profile-section-header">
+                            <h2 class="profile-section-title">
+                                Informasi Profil
+                            </h2>
+                            <p class="profile-section-desc">
+                                Perbarui informasi profil dan alamat email akun Anda. <span class="profile-required-note">* Wajib diisi</span>
+                            </p>
+                        </header>
+
+                        @if (HasPendingRequest)
+                        {
+                            <div class="profile-pending-banner">
+                                <div class="profile-pending-content">
+                                    <svg class="profile-pending-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                                    </svg>
+                                    <div>
+                                        <h3 class="profile-pending-title">Permintaan Perubahan Profil Menunggu Persetujuan</h3>
+                                        <p class="profile-pending-text">Anda memiliki permintaan perubahan profil yang sedang menunggu persetujuan admin. Perubahan baru akan ditimpa ke permintaan tersebut.</p>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+
+                        <form @onsubmit="SubmitProfileRequest" class="profile-form">
+                            <div class="profile-form-group">
+                                <label class="profile-label" for="name">Nama <span class="profile-required-mark">*</span></label>
+                                <input 
+                                    id="name" 
+                                    @bind="ProfileModel.name"
+                                    type="text" 
+                                    class="profile-input" 
+                                    required autofocus
+                                >
+                            </div>
+
+                            <div class="profile-form-group">
+                                <label class="profile-label" for="nrp">NRP (Nomor Registrasi Pokok) <span class="profile-required-mark">*</span></label>
+                                <input 
+                                    id="nrp" 
+                                    @bind="ProfileModel.nrp"
+                                    type="text" 
+                                    class="profile-input" 
+                                >
+                            </div>
+
+                            <div class="profile-form-group">
+                                <label class="profile-label" for="division_id">Divisi <span class="profile-required-mark">*</span></label>
+                                <select 
+                                    id="division_id" 
+                                    @bind="ProfileModel.division_id"
+                                    class="profile-select"
+                                >
+                                    @if (Divisions != null)
+                                    {
+                                        foreach (var division in Divisions)
+                                        {
+                                            <option value="@division.Id">@division.Name</option>
+                                        }
+                                    }
+                                </select>
+                            </div>
+
+                            <div class="profile-form-group">
+                                <label class="profile-label" for="email">Email <span class="profile-required-mark">*</span></label>
+                                <input 
+                                    id="email" 
+                                    @bind="ProfileModel.email"
+                                    type="email" 
+                                    class="profile-input" 
+                                    required
+                                >
+                            </div>
+
+                            <div class="profile-form-footer">
+                                <button type="submit" disabled="@IsSubmittingProfile" class="profile-btn-submit">
+                                    Simpan Perubahan
+                                </button>
+
+                                @if (!string.IsNullOrEmpty(ProfileSuccessMessage)) {
+                                    <div class="profile-msg-success">
+                                        @ProfileSuccessMessage
+                                    </div>
+                                }
+                                @if (!string.IsNullOrEmpty(ProfileErrorMessage)) {
+                                    <div class="profile-msg-error">
+                                        @ProfileErrorMessage
+                                    </div>
+                                }
+                            </div>
+                        </form>
+                    </section>
+                </div>
+
+                @* Update Password Form *@
+                <div class="profile-section-divider">
+                    <section>
+                        <header class="profile-section-header">
+                            <h2 class="profile-section-title">
+                                Perbarui Kata Sandi
+                            </h2>
+                            <p class="profile-section-desc">
+                                Pastikan akun Anda menggunakan password yang panjang dan acak untuk tetap aman. <span class="profile-required-note">* Wajib diisi</span>
+                            </p>
+                        </header>
+
+                        <form @onsubmit="ChangePassword" class="profile-form">
+                            <div class="profile-form-group">
+                                <label class="profile-label" for="update_password_current_password">Password Saat Ini <span class="profile-required-mark">*</span></label>
+                                <div class="profile-password-wrapper">
+                                    <input 
+                                        id="update_password_current_password" 
+                                        @bind="PasswordModel.old_password"
+                                        type="@(ShowCurrentPassword ? "text" : "password")" 
+                                        required
+                                        class="profile-input" 
+                                        placeholder="Masukkan password saat ini"
+                                    >
+                                    <button type="button" class="profile-toggle-password-btn" @onclick="() => ShowCurrentPassword = !ShowCurrentPassword" tabindex="-1" title="@(ShowCurrentPassword ? "Sembunyikan password" : "Tampilkan password")">
+                                        @if (ShowCurrentPassword)
+                                        {
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                                            </svg>
+                                        }
+                                        else
+                                        {
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                                            </svg>
+                                        }
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="profile-form-group">
+                                <label class="profile-label" for="update_password_password">Password Baru <span class="profile-required-mark">*</span></label>
+                                <div class="profile-password-wrapper">
+                                    <input 
+                                        id="update_password_password" 
+                                        @bind="PasswordModel.new_password"
+                                        type="@(ShowNewPassword ? "text" : "password")" 
+                                        required
+                                        class="profile-input" 
+                                        placeholder="Minimal 6 karakter"
+                                    >
+                                    <button type="button" class="profile-toggle-password-btn" @onclick="() => ShowNewPassword = !ShowNewPassword" tabindex="-1" title="@(ShowNewPassword ? "Sembunyikan password" : "Tampilkan password")">
+                                        @if (ShowNewPassword)
+                                        {
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                                            </svg>
+                                        }
+                                        else
+                                        {
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                                            </svg>
+                                        }
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="profile-form-group">
+                                <label class="profile-label" for="update_password_password_confirmation">Konfirmasi Password Baru <span class="profile-required-mark">*</span></label>
+                                <div class="profile-password-wrapper">
+                                    <input 
+                                        id="update_password_password_confirmation" 
+                                        @bind="PasswordModel.confirm_password"
+                                        type="@(ShowConfirmPassword ? "text" : "password")" 
+                                        required
+                                        class="profile-input" 
+                                        placeholder="Ulangi password baru"
+                                    >
+                                    <button type="button" class="profile-toggle-password-btn" @onclick="() => ShowConfirmPassword = !ShowConfirmPassword" tabindex="-1" title="@(ShowConfirmPassword ? "Sembunyikan password" : "Tampilkan password")">
+                                        @if (ShowConfirmPassword)
+                                        {
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                                            </svg>
+                                        }
+                                        else
+                                        {
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                                            </svg>
+                                        }
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="profile-form-footer">
+                                <button type="submit" disabled="@IsChangingPassword" class="profile-btn-submit">
+                                    Simpan Password
+                                </button>
+
+                                @if (!string.IsNullOrEmpty(PasswordSuccessMessage)) {
+                                    <div class="profile-msg-success">
+                                        @PasswordSuccessMessage
+                                    </div>
+                                }
+                                @if (!string.IsNullOrEmpty(PasswordErrorMessage)) {
+                                    <div class="profile-msg-error">
+                                        @PasswordErrorMessage
+                                    </div>
+                                }
+                            </div>
+                        </form>
+                    </section>
+                </div>
+
+                @* Delete Account Form *@
+                <div class="profile-section-divider">
+                    <section>
+                        <header class="profile-section-header">
+                            <h2 class="profile-section-title">
+                                Hapus Akun
+                            </h2>
+                            <p class="profile-section-desc">
+                                Setelah akun Anda dihapus, semua sumber daya dan datanya akan dihapus secara permanen.
+                            </p>
+                        </header>
+
+                        @if (!ShowDeleteConfirm)
+                        {
+                            <div>
+                                <button type="button" @onclick="() => ShowDeleteConfirm = true" class="profile-btn-danger">
+                                    Hapus Akun
+                                </button>
+                            </div>
+                        }
+                        else
+                        {
+                            <form @onsubmit="DeleteAccount" class="profile-delete-box">
+                                <h2 class="profile-delete-confirm-title">
+                                    Apakah Anda yakin ingin menghapus akun Anda?
+                                </h2>
+
+                                <p class="profile-delete-confirm-desc">
+                                    Setelah akun Anda dihapus, semua sumber daya dan datanya akan dihapus secara permanen. Masukkan kata sandi Anda untuk mengonfirmasi bahwa Anda ingin menghapus akun Anda secara permanen.
+                                </p>
+
+                                <div class="profile-form-group" style="margin-top: 1.5rem;">
+                                    <label class="profile-label" for="delete_password">Password <span class="profile-required-mark">*</span></label>
+                                    <div class="profile-password-wrapper">
+                                        <input
+                                            id="delete_password"
+                                            @bind="DeletePassword"
+                                            type="@(ShowDeletePassword ? "text" : "password")"
+                                            class="profile-input profile-delete-input"
+                                            placeholder="Password"
+                                            required
+                                        />
+                                        <button type="button" class="profile-toggle-password-btn" @onclick="() => ShowDeletePassword = !ShowDeletePassword" tabindex="-1" title="@(ShowDeletePassword ? "Sembunyikan password" : "Tampilkan password")">
+                                            @if (ShowDeletePassword)
+                                            {
+                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                                                </svg>
+                                            }
+                                            else
+                                            {
+                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                                                </svg>
+                                            }
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div class="profile-delete-actions">
+                                    <button type="button" @onclick="() => ShowDeleteConfirm = false" class="profile-btn-cancel">
+                                        Batal
+                                    </button>
+                                    <button type="submit" disabled="@IsDeleting" class="profile-btn-danger">
+                                        Hapus Akun Permanen
+                                    </button>
+                                </div>
+                                @if (!string.IsNullOrEmpty(DeleteErrorMessage)) {
+                                    <div class="profile-msg-error" style="margin-top: 0.75rem;">
+                                        @DeleteErrorMessage
+                                    </div>
+                                }
+                            </form>
+                        }
+                    </section>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private User? User;
+    private List<DivisionDto>? Divisions;
+
+    private int CurrentUserId = 0;
+
+    private string? ProfileSuccessMessage;
+    private string? ProfileErrorMessage;
+    
+    private string? PasswordSuccessMessage;
+    private string? PasswordErrorMessage;
+
+    private string? DeleteErrorMessage;
+
+    private bool IsSubmittingProfile = false;
+    private bool IsChangingPassword = false;
+    private bool IsDeleting = false;
+    private string LoadingMessage = "Memproses...";
+    
+    private bool ShowDeleteConfirm = false;
+    private string DeletePassword = "";
+
+    private bool ShowCurrentPassword = false;
+    private bool ShowNewPassword = false;
+    private bool ShowConfirmPassword = false;
+    private bool ShowDeletePassword = false;
+
+    private bool ToastVisible = false;
+    private bool ToastIsError = false;
+    private string ToastTitle = "";
+    private string ToastMessage = "";
+    private CancellationTokenSource? _toastCts;
+
+    private bool HasPendingRequest = false;
+
+    private ProfileViewModel ProfileModel = new();
+    private ChangePasswordViewModel PasswordModel = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (authState.User.Identity != null && authState.User.Identity.IsAuthenticated)
+        {
+            if (int.TryParse(authState.User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out int id))
+            {
+                CurrentUserId = id;
+                await LoadData();
+            }
+        }
+    }
+
+    private async Task LoadData()
+    {
+        User = await ProfileService.GetUserProfileAsync(CurrentUserId);
+        var divResult = await DivisionService.GetDivisionsAsync(1, 100);
+        Divisions = divResult.Divisions;
+        HasPendingRequest = await ProfileService.HasPendingProfileRequestAsync(CurrentUserId);
+        
+        if (User != null)
+        {
+            ProfileModel = new ProfileViewModel
+            {
+                name = User.name ?? "",
+                email = User.email ?? "",
+                nrp = User.nrp,
+                division_id = User.division_id ?? 0
+            };
+        }
+    }
+
+    private async Task SubmitProfileRequest()
+    {
+        IsSubmittingProfile = true;
+        ProfileErrorMessage = null;
+        ProfileSuccessMessage = null;
+
+        var err = await ProfileService.SubmitProfileRequestAsync(CurrentUserId, ProfileModel);
+        if (err != null && err.Contains("sudah memiliki pengajuan"))
+        {
+            HasPendingRequest = true;
+            ProfileErrorMessage = err;
+            ShowToast("Perhatian", err, isError: true);
+        }
+        else if (err != null)
+        {
+            ProfileErrorMessage = err;
+            ShowToast("Gagal Menyimpan", err, isError: true);
+        }
+        else
+        {
+            ProfileSuccessMessage = "Permintaan diajukan";
+            HasPendingRequest = true;
+            ShowToast("Berhasil Disimpan", "Permintaan perubahan profil berhasil diajukan dan menunggu persetujuan admin.", isError: false);
+        }
+
+        IsSubmittingProfile = false;
+    }
+
+    private async Task ChangePassword()
+    {
+        PasswordErrorMessage = null;
+        PasswordSuccessMessage = null;
+
+        if (string.IsNullOrWhiteSpace(PasswordModel.old_password) || string.IsNullOrWhiteSpace(PasswordModel.new_password))
+        {
+            PasswordErrorMessage = "Password wajib diisi.";
+            ShowToast("Peringatan", "Password wajib diisi.", isError: true);
+            return;
+        }
+
+        if (PasswordModel.new_password != PasswordModel.confirm_password)
+        {
+            PasswordErrorMessage = "Konfirmasi password baru tidak cocok.";
+            ShowToast("Peringatan", "Konfirmasi password baru tidak cocok.", isError: true);
+            return;
+        }
+
+        IsChangingPassword = true;
+        var err = await ProfileService.ChangePasswordAsync(CurrentUserId, PasswordModel);
+        if (err != null)
+        {
+            PasswordErrorMessage = err;
+            ShowToast("Gagal Menyimpan", err, isError: true);
+        }
+        else
+        {
+            PasswordSuccessMessage = "Tersimpan";
+            PasswordModel = new ChangePasswordViewModel();
+            ShowCurrentPassword = false;
+            ShowNewPassword = false;
+            ShowConfirmPassword = false;
+            ShowToast("Berhasil Disimpan", "Password akun Anda berhasil diperbarui.", isError: false);
+        }
+        IsChangingPassword = false;
+    }
+
+    private async Task DeleteAccount()
+    {
+        DeleteErrorMessage = null;
+        
+        if (string.IsNullOrWhiteSpace(DeletePassword))
+        {
+            DeleteErrorMessage = "Password wajib diisi.";
+            ShowToast("Peringatan", "Password wajib diisi.", isError: true);
+            return;
+        }
+
+        IsDeleting = true;
+        var err = await ProfileService.DeleteAccountAsync(CurrentUserId, DeletePassword);
+        
+        if (err != null)
+        {
+            DeleteErrorMessage = err;
+            ShowToast("Gagal Menghapus", err, isError: true);
+            IsDeleting = false;
+        }
+        else
+        {
+            // Logout and redirect to login
+            NavigationManager.NavigateTo("/api/auth/logout", true);
+        }
+    }
+
+    private void ShowToast(string title, string message, bool isError = false)
+    {
+        _toastCts?.Cancel();
+        _toastCts?.Dispose();
+        _toastCts = new CancellationTokenSource();
+        var token = _toastCts.Token;
+
+        ToastTitle = title;
+        ToastMessage = message;
+        ToastIsError = isError;
+        ToastVisible = true;
+        StateHasChanged();
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(4000, token);
+                if (!token.IsCancellationRequested)
+                {
+                    await InvokeAsync(() =>
+                    {
+                        ToastVisible = false;
+                        StateHasChanged();
+                    });
+                }
+            }
+            catch (TaskCanceledException)
+            {
+                // Ignore cancellation
+            }
+        });
+    }
+
+    private void DismissToast()
+    {
+        _toastCts?.Cancel();
+        ToastVisible = false;
+    }
+
+    public void Dispose()
+    {
+        _toastCts?.Cancel();
+        _toastCts?.Dispose();
+    }
+
+    private void GoBack()
+    {
+        NavigationManager.NavigateTo("/");
+    }
+}
+

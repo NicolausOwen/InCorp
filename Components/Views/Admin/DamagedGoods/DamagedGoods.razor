@@ -1,0 +1,360 @@
+@page "/MasterData/DamagedGoods"
+@using UT_WMSDotnet.Models
+@using WMS_UnitedTracors_Blazor.Services
+@implements IDisposable
+@inject Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager Navigation
+@inject TransactionService TransactionService
+@inject DashboardStateService DashboardState
+@inject IJSRuntime JSRuntime
+@rendermode InteractiveServer
+@using WMS_UnitedTracors_Blazor.Helpers
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+
+<PageTitle>Sistem Inventaris - Barang Rusak & Hilang</PageTitle>
+
+<LoadingOverlay IsVisible="IsSubmitting" Message="@LoadingMessage" SubMessage="Mohon tunggu sebentar..." />
+
+<div class="damaged-goods-container">
+    <div class="page-header-row">
+        <div>
+            <h2 class="page-header-title">
+                Barang Rusak & Hilang
+            </h2>
+            <p class="page-header-desc">Daftar pengembalian barang dengan kondisi rusak atau hilang.</p>
+        </div>
+    </div>
+
+    <!-- Filters -->
+    <div class="filters-card">
+        <div class="filter-search-group">
+            <label class="filter-label">Pencarian</label>
+            <div class="search-input-wrapper">
+                <input type="text" @bind="searchTerm" @bind:event="oninput" @onkeyup="HandleSearch" placeholder="Cari nama barang, peminjam, alasan..." 
+                       class="filter-search-input">
+                <svg class="search-input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+            </div>
+        </div>
+        <div class="filter-select-group">
+            <label class="filter-label">Status</label>
+            <select @bind="filterCategory" @bind:after="OnFilterChanged" class="filter-select">
+                <option value="">Semua Status</option>
+                <option value="rusak">Rusak</option>
+                <option value="hilang">Hilang</option>
+            </select>
+        </div>
+        <div class="filter-select-group">
+            <label class="filter-label">Urutkan</label>
+            <select @bind="sortBy" @bind:after="OnFilterChanged" class="filter-select">
+                <option value="newest">Terbaru</option>
+                <option value="oldest">Terlama</option>
+                <option value="name_asc">Nama (A-Z)</option>
+                <option value="name_desc">Nama (Z-A)</option>
+            </select>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="loading-box">
+            <div class="loading-spinner"></div>
+        </div>
+    }
+    else if (damagedGoods == null || !damagedGoods.Any())
+    {
+        <div class="empty-state-box">
+            <svg class="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+                <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+                <line x1="12" y1="22.08" x2="12" y2="12"></line>
+            </svg>
+            <h3 class="empty-state-title">Tidak ada data</h3>
+            <p class="empty-state-desc">Belum ada pengembalian barang rusak atau hilang.</p>
+        </div>
+    }
+    else
+    {
+        <div class="table-card">
+            <!-- Desktop Table View -->
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Barang</th>
+                            <th>Peminjam</th>
+                            <th style="text-align: center;">Qty</th>
+                            <th style="text-align: center;">Status</th>
+                            <th>Alasan</th>
+                            <th>Tgl Kembali</th>
+                            <th style="text-align: center;">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in damagedGoods)
+                        {
+                            var status = item.return_status == "rusak" || item.return_status == "hilang" ? item.return_status : item.return_condition;
+                            var isLost = status?.ToLower() == "hilang";
+
+                            <tr>
+                                <td>
+                                    <div class="product-name-cell">@(item.Product?.name ?? "-")</div>
+                                </td>
+                                <td>
+                                    <div class="applicant-name">@(item.applicant_name ?? "-")</div>
+                                    <div class="applicant-nrp">@(item.applicant_nrp ?? "-")</div>
+                                </td>
+                                <td style="text-align: center;">
+                                    <span class="qty-val">@(item.returned_quantity > 0 ? item.returned_quantity : item.pending_return_quantity)</span>
+                                </td>
+                                <td style="text-align: center;">
+                                    <span class="badge-status @(isLost ? "is-lost" : "is-damaged")">
+                                        @status
+                                    </span>
+                                </td>
+                                <td>
+                                    <div class="reason-text" title="@item.return_reason">
+                                        @(string.IsNullOrEmpty(item.return_reason) ? "-" : item.return_reason)
+                                    </div>
+                                </td>
+                                <td>
+                                    <div class="date-text">
+                                        @(item.returned_at?.ToString("dd MMM yyyy") ?? "-")
+                                    </div>
+                                </td>
+                                <td style="text-align: center;">
+                                    @if (!string.IsNullOrEmpty(item.return_photo))
+                                    {
+                                        <button @onclick="() => ShowPhoto(item.return_photo)" class="btn-icon-action" title="Lihat Foto">
+                                            <svg style="width: 1rem; height: 1rem;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                                <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                                                <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                                                <polyline points="21 15 16 10 5 21"></polyline>
+                                            </svg>
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <span style="font-size: 0.75rem; color: #9ca3af;">-</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Mobile Card View -->
+            <div class="mobile-cards-list">
+                @foreach (var item in damagedGoods)
+                {
+                    var status = item.return_status == "rusak" || item.return_status == "hilang" ? item.return_status : item.return_condition;
+                    var isLost = status?.ToLower() == "hilang";
+
+                    <div class="mobile-data-card">
+                        <div class="mobile-card-head">
+                            <div>
+                                <h4 class="mobile-product-title">@(item.Product?.name ?? "-")</h4>
+                                <div class="mobile-applicant-info">@(item.applicant_name ?? "-") (@(item.applicant_nrp ?? "-"))</div>
+                            </div>
+                            <span class="badge-status @(isLost ? "is-lost" : "is-damaged")" style="flex-shrink: 0;">
+                                @status
+                            </span>
+                        </div>
+                        
+                        <div class="mobile-card-grid">
+                            <div>
+                                <div class="mobile-card-label">Qty</div>
+                                <div class="mobile-card-value" style="font-weight: 700;">@(item.returned_quantity > 0 ? item.returned_quantity : item.pending_return_quantity)</div>
+                            </div>
+                            <div>
+                                <div class="mobile-card-label">Tgl Kembali</div>
+                                <div class="mobile-card-value">@(item.returned_at?.ToString("dd MMM yyyy") ?? "-")</div>
+                            </div>
+                        </div>
+                        
+                        <div class="mobile-reason-box">
+                            <div class="mobile-card-label">Alasan</div>
+                            <div class="mobile-card-value" style="margin-top: 0.25rem;">@(string.IsNullOrEmpty(item.return_reason) ? "-" : item.return_reason)</div>
+                        </div>
+
+                        @if (!string.IsNullOrEmpty(item.return_photo))
+                        {
+                            <div class="mobile-card-footer">
+                                <button @onclick="() => ShowPhoto(item.return_photo)" class="btn-view-photo-mobile">
+                                    <svg style="width: 1rem; height: 1rem;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                                        <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                                        <polyline points="21 15 16 10 5 21"></polyline>
+                                    </svg>
+                                    Lihat Foto
+                                </button>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+
+            @if (totalPages > 1)
+            {
+                <div class="pagination-bar">
+                    <span class="pagination-text">Halaman @currentPage dari @totalPages</span>
+                    <div class="pagination-btn-group">
+                        <button disabled="@(currentPage == 1)" @onclick="PrevPage" class="btn-page">Prev</button>
+                        <button disabled="@(currentPage == totalPages)" @onclick="NextPage" class="btn-page">Next</button>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@if (showPhotoModal)
+{
+    <div class="modal-overlay" @onclick="ClosePhotoModal">
+        <div class="modal-dialog-photo" @onclick:stopPropagation>
+            <div class="modal-head-photo">
+                <h3>Foto Pengembalian</h3>
+                <button @onclick="ClosePhotoModal" class="btn-modal-close-icon">
+                    <svg style="width: 1.25rem; height: 1.25rem;" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            <div class="modal-body-photo">
+                @if (selectedPhotoUrl.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+                {
+                    <a href="@ImageHelper.Resolve(selectedPhotoUrl)" target="_blank" class="btn-pdf-link">
+                        <svg style="width: 1.25rem; height: 1.25rem;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+                        Buka Dokumen PDF
+                    </a>
+                }
+                else
+                {
+                    <img src="@ImageHelper.Resolve(selectedPhotoUrl)" alt="Foto Pengembalian" class="modal-photo-img" />
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<Transaction> damagedGoods = new();
+    private bool isLoading = true;
+    private string searchTerm = "";
+    private string filterCategory = ""; // "", "rusak", "hilang"
+    private string sortBy = "newest"; // "newest", "oldest", "name_asc", "name_desc"
+    private int currentPage = 1;
+    private int pageSize = 10;
+    private int totalPages = 1;
+
+    private bool showPhotoModal = false;
+    private string selectedPhotoUrl = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+        if (!user.HasPermission(Permissions.DamagedGoodsView))
+        {
+            Navigation.NavigateTo("/");
+            return;
+        }
+        DashboardState.OnDashboardUpdated += DashboardUpdated;
+        await LoadData();
+    }
+
+    private bool IsSubmitting = false;
+    private string LoadingMessage = "Memuat data barang rusak & hilang...";
+
+    private async Task LoadData()
+    {
+        isLoading = true;
+        IsSubmitting = true;
+        LoadingMessage = "Memuat data barang rusak & hilang...";
+        StateHasChanged();
+        try
+        {
+            var result = await TransactionService.GetDamagedGoodsAsync(searchTerm, filterCategory, sortBy, currentPage, pageSize);
+            damagedGoods = result.items;
+            totalPages = result.totalPages;
+        }
+        finally
+        {
+            isLoading = false;
+            IsSubmitting = false;
+        }
+    }
+
+    private async Task OnFilterChanged()
+    {
+        currentPage = 1;
+        await LoadData();
+    }
+
+    private async Task HandleSearch(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            currentPage = 1;
+            await LoadData();
+        }
+    }
+
+    private async Task NextPage()
+    {
+        if (currentPage < totalPages)
+        {
+            currentPage++;
+            await LoadData();
+        }
+    }
+
+    private async Task PrevPage()
+    {
+        if (currentPage > 1)
+        {
+            currentPage--;
+            await LoadData();
+        }
+    }
+
+    private void ShowPhoto(string url)
+    {
+        selectedPhotoUrl = url;
+        showPhotoModal = true;
+    }
+
+    private void ClosePhotoModal()
+    {
+        showPhotoModal = false;
+        selectedPhotoUrl = "";
+    }
+
+    private bool _disposed;
+
+    private async void DashboardUpdated()
+    {
+        if (_disposed) return;
+        try
+        {
+            await InvokeAsync(async () =>
+            {
+                if (_disposed) return;
+                await LoadData();
+                StateHasChanged();
+            });
+        }
+        catch (Exception)
+        {
+            // Prevent circuit crash from background dashboard refresh
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        DashboardState.OnDashboardUpdated -= DashboardUpdated;
+    }
+}
+

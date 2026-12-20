@@ -1,0 +1,216 @@
+@using UT_WMSDotnet.Models
+@using WMS_UnitedTracors_Blazor.Services
+@inject ProductService ProductService
+
+<Modal Show="@(ActiveShow && Product != null)" Size="2xl" ShowClose="true" ZIndex="9999" OnClose="Close">
+    <Header>
+        <div class="flex items-center gap-2">
+            <div class="p-1.5 bg-[#f5f4f0] rounded-lg text-[#5a5855]">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+            </div>
+            <h3 class="font-bold text-[#1a1a1a] text-sm">Detail Barang</h3>
+        </div>
+    </Header>
+    <ChildContent>
+        @if (Product != null)
+        {
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                @* Image column *@
+                <div class="space-y-4">
+                    <div class="relative w-full aspect-square bg-[#f5f4f0] rounded-xl overflow-hidden border border-[#e5e3dc] cursor-crosshair group"
+                         onmousemove="const r=this.getBoundingClientRect();const x=(event.clientX-r.left)/r.width*100;const y=(event.clientY-r.top)/r.height*100;const i=this.querySelector('img');i.style.transformOrigin=`${x}% ${y}%`;i.style.transform='scale(2)';"
+                         onmouseleave="const i=this.querySelector('img');i.style.transformOrigin='center';i.style.transform='scale(1)';">
+                        <img src="@GetImageUrl(SelectedMainImage)" class="w-full h-full object-cover transition-transform duration-200" onerror="this.onerror=null;this.src='https://placehold.co/600x400?text=No+Picture';">
+                    </div>
+                    
+                    @if (ModalImages.Count > 1)
+                    {
+                        <div class="flex gap-2 overflow-x-auto pb-2">
+                            @foreach (var img in ModalImages)
+                            {
+                                <button type="button" @onclick="() => SelectedMainImage = img" class="relative w-14 h-14 rounded-lg overflow-hidden shrink-0 border-2 transition-colors @(SelectedMainImage == img ? "border-[#e8a000]" : "border-transparent opacity-70 hover:opacity-100")">
+                                    <img src="@GetImageUrl(img)" class="w-full h-full object-cover" />
+                                </button>
+                            }
+                        </div>
+                    }
+
+                    @if (!string.IsNullOrEmpty(Product.position_image))
+                    {
+                        <div class="p-3 bg-[#faf9f5] border border-[#e5e3dc] rounded-xl">
+                            <span class="block text-[10px] font-bold text-[#8a8880] uppercase tracking-wider mb-2">Foto Posisi Lokasi Rak</span>
+                            <div class="relative w-full h-32 rounded-lg overflow-hidden border border-[#e5e3dc] bg-white">
+                                <img src="@GetImageUrl(Product.position_image)" class="w-full h-full object-cover" />
+                            </div>
+                        </div>
+                    }
+                </div>
+
+                @* Detail column *@
+                <div class="space-y-4">
+                    <div>
+                        <span class="px-2 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-wider bg-[#fff8e6] text-[#b37a00] border border-[#ffe099] inline-block mb-1">
+                            @(Product.Category?.name ?? "General")
+                        </span>
+                        <h2 class="text-xl font-bold text-[#1a1a1a] leading-tight">@Product.name</h2>
+                        <div class="flex items-center gap-2 mt-1">
+                            <code class="text-xs font-mono text-[#5a5855] bg-[#f5f4f0] px-2 py-0.5 rounded border border-[#e5e3dc]">SKU: @(Product.sku ?? "-")</code>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3 p-3 bg-[#faf9f5] rounded-xl border border-[#e5e3dc]">
+                        <div>
+                            <span class="text-[10px] font-bold text-[#8a8880] uppercase tracking-wider block">Stok Tersedia</span>
+                            <span class="text-base font-extrabold @(Product.current_stock > 0 ? "text-[#1a7a30]" : "text-[#d94040]")">
+                                @Product.current_stock
+                            </span>
+                        </div>
+                        <div>
+                            <span class="text-[10px] font-bold text-[#8a8880] uppercase tracking-wider block">Nilai Poin</span>
+                            <span class="text-base font-extrabold text-[#e8a000]">
+                                @Product.value Pts
+                            </span>
+                        </div>
+                        <div class="col-span-2 pt-2 border-t border-[#e5e3dc]/60">
+                            <span class="text-[10px] font-bold text-[#8a8880] uppercase tracking-wider block">Lokasi Rak / Gudang</span>
+                            <span class="text-xs font-bold text-[#1a1a1a]">
+                                @(Product.Location?.name ?? "Gudang Utama")
+                            </span>
+                        </div>
+                    </div>
+
+                    @if (Product.ProductVariants != null && Product.ProductVariants.Any())
+                    {
+                        <div>
+                            <span class="text-[10px] font-bold text-[#8a8880] uppercase tracking-wider block mb-1.5">Varian Produk</span>
+                            <div class="flex flex-wrap gap-1.5">
+                                @foreach (var variant in Product.ProductVariants)
+                                {
+                                    <span class="text-xs px-2 py-1 bg-white border border-[#e5e3dc] rounded-lg text-[#1a1a1a] font-medium">
+                                        @if (!string.IsNullOrEmpty(variant.color)) { <span>Warna: @variant.color </span> }
+                                        @if (!string.IsNullOrEmpty(variant.size)) { <span>Ukuran: @variant.size </span> }
+                                        <span class="text-[#8a8880] font-bold">(Stok: @variant.stock)</span>
+                                    </span>
+                                }
+                            </div>
+                        </div>
+                    }
+
+                    <div>
+                        <span class="text-[10px] font-bold text-[#8a8880] uppercase tracking-wider block mb-1">Deskripsi</span>
+                        <p class="text-xs text-[#5a5855] leading-relaxed bg-[#faf9f5] p-3 rounded-xl border border-[#e5e3dc] whitespace-pre-line">
+                            @(string.IsNullOrWhiteSpace(Product.description) ? "Tidak ada deskripsi produk." : Product.description)
+                        </p>
+                    </div>
+                </div>
+            </div>
+        }
+    </ChildContent>
+    <Footer>
+        <button type="button" @onclick="OpenHistory" class="px-3.5 py-1.5 bg-[#f5f4f0] hover:bg-[#e5e3dc] text-[#1a1a1a] text-xs font-bold rounded-lg transition inline-flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5 text-[#e8a000]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            Riwayat Pemohon
+        </button>
+        <button type="button" @onclick="Close" class="px-4 py-1.5 bg-[#1a1a1a] hover:bg-[#333] text-white text-xs font-bold rounded-lg transition">
+            Tutup
+        </button>
+    </Footer>
+</Modal>
+
+<ProductHistoryModal @ref="_historyModal" />
+
+@code {
+    [Parameter] public Product? Product { get; set; }
+    [Parameter] public bool IsVisible { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<Product> OnOpenHistory { get; set; }
+
+    private bool _internalShow = false;
+    private bool ActiveShow => IsVisible || _internalShow;
+
+    private string SelectedMainImage = "";
+    private List<string> ModalImages = new();
+    private Product? _lastProduct;
+
+    public void Show(Product p)
+    {
+        Product = p;
+        _internalShow = true;
+        InitProductData();
+        StateHasChanged();
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (IsVisible && Product != null && Product != _lastProduct)
+        {
+            InitProductData();
+        }
+    }
+
+    private void InitProductData()
+    {
+        if (Product == null) return;
+        _lastProduct = Product;
+        ModalImages.Clear();
+
+        if (!string.IsNullOrEmpty(Product.image))
+        {
+            ModalImages.Add(NormalizeImagePath(Product.image));
+        }
+        if (!string.IsNullOrEmpty(Product.images))
+        {
+            try
+            {
+                var extra = System.Text.Json.JsonSerializer.Deserialize<List<string>>(Product.images);
+                if (extra != null)
+                {
+                    ModalImages.AddRange(extra.Select(NormalizeImagePath));
+                }
+            }
+            catch { }
+        }
+
+        ModalImages = ModalImages.Where(i => !string.IsNullOrEmpty(i)).Distinct().ToList();
+        SelectedMainImage = ModalImages.FirstOrDefault() ?? "";
+    }
+
+    private async Task Close()
+    {
+        _internalShow = false;
+        await OnClose.InvokeAsync();
+    }
+
+    private ProductHistoryModal? _historyModal;
+
+    private async Task OpenHistory()
+    {
+        if (Product != null)
+        {
+            if (_historyModal != null)
+            {
+                await _historyModal.Open(Product);
+            }
+            await OnOpenHistory.InvokeAsync(Product);
+        }
+    }
+
+    private string NormalizeImagePath(string? image)
+    {
+        if (string.IsNullOrWhiteSpace(image)) return "";
+        var normalized = image.Trim();
+        if (normalized.StartsWith("/")) normalized = normalized[1..];
+        return normalized;
+    }
+
+    private string GetImageUrl(string? image)
+    {
+        var normalized = NormalizeImagePath(image);
+        if (string.IsNullOrEmpty(normalized)) return "https://placehold.co/600x400?text=No+Picture";
+        if (normalized.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || normalized.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            return normalized;
+        if (normalized.StartsWith("images/", StringComparison.OrdinalIgnoreCase) || normalized.StartsWith("storage/", StringComparison.OrdinalIgnoreCase))
+            return "/" + normalized;
+        return $"/storage/{normalized}";
+    }
+}

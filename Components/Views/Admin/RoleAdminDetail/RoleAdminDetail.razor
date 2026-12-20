@@ -1,0 +1,234 @@
+@page "/MasterData/RoleAdmin/{Id:guid}"
+@using UT_WMSDotnet.ViewModels
+@using WMS_UnitedTracors_Blazor.Services
+@inject AdminRoleService AdminRoleService
+@inject NavigationManager Navigation
+@inject Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider AuthStateProvider
+@rendermode InteractiveServer
+
+<PageTitle>Sistem Inventaris - Detail Peran Admin</PageTitle>
+
+<div class="role-detail-page">
+    <div class="role-detail-wrap">
+        
+        @* Back Link / Breadcrumbs *@
+        <div>
+            <button type="button" @onclick="GoBack" class="btn-back-link">
+                <svg style="width: 1rem; height: 1rem;" stroke="currentColor" fill="none" stroke-width="2" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                Back to Role List
+            </button>
+        </div>
+
+        @if (Role == null)
+        {
+            <div class="role-state-card">
+                @if (IsLoading)
+                {
+                    <p style="color: #6b7280; font-size: 0.875rem; margin: 0;">Loading role details...</p>
+                }
+                else
+                {
+                    <h3 style="font-size: 1.125rem; font-weight: 700; color: #d94040; margin: 0;">Peran Tidak Ditemukan</h3>
+                    <p style="font-size: 0.75rem; color: #6b7280; margin: 0.5rem 0 0 0;">The requested Role Admin ID does not exist or has been deleted.</p>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="role-detail-stack">
+                
+                @* Top Section: Role Configuration Info *@
+                <div class="role-info-card">
+                    <div class="card-header">
+                        <h3 class="card-title">Konfigurasi Peran</h3>
+                        <p class="card-subtitle">Rincian konfigurasi peran ini.</p>
+                    </div>
+                    <div class="card-body">
+                        <div class="info-grid-2">
+                            <div>
+                                <span class="info-label">Role Name</span>
+                                <span class="info-val-title">@Role.RoleName</span>
+                            </div>
+                            <div>
+                                <span class="info-label">Description</span>
+                                <p class="info-val-text">@(Role.Description ?? "No description provided.")</p>
+                            </div>
+                        </div>
+
+                        <div class="info-status-row">
+                            <div>
+                                <span class="info-label">Status</span>
+                                @if (Role.IsActive)
+                                {
+                                    <span class="badge-status-dot active">
+                                        <span class="status-dot active"></span> Active
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="badge-status-dot inactive">
+                                        <span class="status-dot inactive"></span> Inactive
+                                    </span>
+                                }
+                            </div>
+                            <div style="text-align: right;">
+                                <span class="info-label">Total Users</span>
+                                <span class="info-val-title">@Role.TotalUser</span>
+                            </div>
+                        </div>
+
+                        <div class="info-meta-grid">
+                            <div>
+                                <span class="info-label">Created Date</span>
+                                <span style="color: #4b5563; font-weight: 500;">@Role.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</span>
+                                <span style="display: block; font-size: 10px; color: #9ca3af;">by @(Role.CreatedBy ?? "System")</span>
+                            </div>
+                            <div>
+                                <span class="info-label">Updated Date</span>
+                                <span style="color: #4b5563; font-weight: 500;">@Role.UpdatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</span>
+                                <span style="display: block; font-size: 10px; color: #9ca3af;">by @(Role.UpdatedBy ?? "System")</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                @* Permissions Card (Full Width) *@
+                <div class="perms-card">
+                    <div class="perms-header-flex">
+                        <div>
+                            <h3 class="card-title">Matriks Hak Akses (Berbasis Peran)</h3>
+                            <p class="card-subtitle">Atur hak akses untuk peran ini. Perubahan izin di sini akan langsung berlaku secara masal untuk semua user dengan role <strong>@Role.RoleName</strong>.</p>
+                        </div>
+                        <div class="perms-header-actions">
+                            <button type="button" @onclick="SelectAllPermissions" class="btn-perm-action">
+                                Select All
+                            </button>
+                            <button type="button" @onclick="DeselectAllPermissions" class="btn-perm-action">
+                                Clear All
+                            </button>
+                            <button type="button" @onclick="SavePermissions" class="btn-save-perms">
+                                Save Permissions
+                            </button>
+                        </div>
+                    </div>
+                    @if (!string.IsNullOrEmpty(PermSavedMessage))
+                    {
+                        <div class="perms-alert-success">
+                            <svg style="width: 1rem; height: 1rem; flex-shrink: 0;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                            @PermSavedMessage
+                        </div>
+                    }
+                    <div class="perms-groups-grid">
+                        @foreach (var group in WMS_UnitedTracors_Blazor.Helpers.Permissions.Catalog.GroupBy(d => d.Group))
+                        {
+                            var groupName = group.Key;
+                            <div class="perms-group-box">
+                                <div class="perms-group-header">
+                                    <h4 class="perms-group-title">@groupName</h4>
+                                    <div class="perms-group-actions">
+                                        <button type="button" @onclick="() => ToggleGroup(groupName, true)" class="btn-group-toggle-select">Select Group</button>
+                                        <span style="color: #d1d5db;">|</span>
+                                        <button type="button" @onclick="() => ToggleGroup(groupName, false)" class="btn-group-toggle-clear">Clear</button>
+                                    </div>
+                                </div>
+                                <div class="perms-items-stack">
+                                    @foreach (var def in group.OrderBy(d => d.Order))
+                                    {
+                                        <label class="perms-item-label">
+                                            <input type="checkbox" checked="@SelectedPermissions.Contains(def.Key)" @onchange="@(e => TogglePerm(def.Key, e.Value))" style="accent-color: var(--ut-gold, #e8a000);" />
+                                            <span>@def.Label</span>
+                                        </label>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+                
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public Guid Id { get; set; }
+
+    private AdminRoleDto? Role;
+    private HashSet<string> SelectedPermissions = new();
+    private string? PermSavedMessage;
+
+    private bool IsLoading = true;
+    private string CurrentUsername = "System";
+
+    private void TogglePerm(string key, object? value)
+    {
+        PermSavedMessage = null;
+        if (value is bool b && b) SelectedPermissions.Add(key);
+        else SelectedPermissions.Remove(key);
+    }
+
+    private void SelectAllPermissions()
+    {
+        PermSavedMessage = null;
+        foreach (var def in WMS_UnitedTracors_Blazor.Helpers.Permissions.Catalog)
+        {
+            SelectedPermissions.Add(def.Key);
+        }
+    }
+
+    private void DeselectAllPermissions()
+    {
+        PermSavedMessage = null;
+        SelectedPermissions.Clear();
+    }
+
+    private void ToggleGroup(string groupName, bool select)
+    {
+        PermSavedMessage = null;
+        var groupItems = WMS_UnitedTracors_Blazor.Helpers.Permissions.Catalog.Where(d => d.Group == groupName);
+        foreach (var item in groupItems)
+        {
+            if (select) SelectedPermissions.Add(item.Key);
+            else SelectedPermissions.Remove(item.Key);
+        }
+    }
+
+    private async Task SavePermissions()
+    {
+        var err = await AdminRoleService.UpdateRolePermissionsAsync(Id, SelectedPermissions.ToList(), CurrentUsername);
+        PermSavedMessage = err ?? "Permissions berhasil disimpan. User perlu login ulang agar perubahan berlaku.";
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+
+        if (!user.HasPermission(WMS_UnitedTracors_Blazor.Helpers.Permissions.RolesManage))
+        {
+            Navigation.NavigateTo("/");
+            return;
+        }
+
+        CurrentUsername = user.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value ?? "System";
+        await LoadRoleData();
+    }
+
+    private async Task LoadRoleData()
+    {
+        IsLoading = true;
+        Role = await AdminRoleService.GetAdminRoleByIdAsync(Id);
+        
+        if (Role != null)
+        {
+            SelectedPermissions = new HashSet<string>(await AdminRoleService.GetRolePermissionsAsync(Id));
+        }
+        IsLoading = false;
+    }
+
+    private void GoBack()
+    {
+        Navigation.NavigateTo("/MasterData/RoleAdmin");
+    }
+}

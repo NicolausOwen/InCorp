@@ -1,0 +1,142 @@
+classDiagram
+    direction LR
+
+    class User {
+        +int id PK
+        +string name
+        +string nrp
+        +string email
+        +string password
+        +string role
+        +int division_id FK
+    }
+
+    class Division {
+        +int id PK
+        +string name
+    }
+
+    class AdminRole {
+        +Guid Id PK
+        +string RoleName
+        +string Permissions
+        +bool IsActive
+    }
+
+    class UserAdminRole {
+        +Guid Id PK
+        +int UserId FK
+        +Guid AdminRoleId FK
+        +int CategoryId FK
+    }
+
+    class ProfileRequest {
+        +int id PK
+        +int user_id FK
+        +int division_id FK
+        +string status
+    }
+
+    class Category {
+        +int id PK
+        +string name
+    }
+
+    class Location {
+        +int id PK
+        +string name
+    }
+
+    class Unit {
+        +int id PK
+        +string name
+    }
+
+    class Product {
+        +int id PK
+        +string sku
+        +string name
+        +int current_stock
+        +int min_stock
+        +int category_id FK
+        +int location_id FK
+        +int unit_id FK
+    }
+
+    class ProductVariant {
+        +int id PK
+        +int product_id FK
+        +string color
+        +string size
+        +int stock
+    }
+
+    class Transaction {
+        +int id PK
+        +string group_id
+        +int product_id FK
+        +int product_variant_id FK
+        +int requester_id FK
+        +int staff_inventory_approver_id FK
+        +int admin_approver_id FK
+        +int manager_approver_id FK
+        +int division_id FK
+        +string request_type
+        +string status
+        +int quantity
+        +DateTime borrow_start_date
+        +DateTime expected_return_date
+        +string handover_photo
+        +string return_status
+        +string return_condition
+    }
+
+    class StockLog {
+        +int id PK
+        +int transaction_id FK
+        +int product_id FK
+        +int stock_before
+        +int stock_after
+    }
+
+    class CorpuAsset {
+        +int id PK
+        +string asset_code
+        +string name
+        +string condition
+        +string status
+        +int category_id FK
+        +int location_id FK
+    }
+
+    class CorpuAssetAssignment {
+        +int id PK
+        +int corpu_asset_id FK
+        +int user_id FK
+        +int assigned_by_user_id FK
+        +string status
+    }
+
+    Division "1" --> "0..*" User : menaungi
+    User "1" --> "0..*" UserAdminRole : memiliki
+    AdminRole "1" --> "0..*" UserAdminRole : diberikan ke
+    Category "0..1" --> "0..*" UserAdminRole : membatasi
+    User "1" --> "0..*" ProfileRequest : mengajukan
+
+    Category "0..1" --> "0..*" Product : mengelompokkan
+    Location "0..1" --> "0..*" Product : menyimpan
+    Unit "0..1" --> "0..*" Product : satuan dari
+    Product "1" *-- "0..*" ProductVariant : memiliki varian
+
+    User "1" --> "0..*" Transaction : mengajukan
+    User "0..1" --> "0..*" Transaction : menyetujui
+    Division "0..1" --> "0..*" Transaction : dibebankan ke
+    Product "1" --> "0..*" Transaction : dipinjam / dihibahkan
+    ProductVariant "0..1" --> "0..*" Transaction : dipilih dalam
+    Transaction "1" --> "0..*" StockLog : mencatat
+    Product "1" --> "0..*" StockLog : riwayat stok
+
+    Category "0..1" --> "0..*" CorpuAsset : mengelompokkan
+    Location "0..1" --> "0..*" CorpuAsset : menyimpan
+    CorpuAsset "1" *-- "0..*" CorpuAssetAssignment : dipinjamkan melalui
+    User "0..1" --> "0..*" CorpuAssetAssignment : menerima

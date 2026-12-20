@@ -1,0 +1,60 @@
+/* ==========================================================================
+   LOADING OVERLAY - SCOPED STYLES
+   United Tractors WMS Design System
+   ========================================================================== */
+
+.loading-overlay-backdrop {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  transition: all 0.3s ease;
+  z-index: 999999 !important;
+}
+
+.loading-overlay-card {
+  background-color: #ffffff;
+  padding: 1.5rem;
+  border-radius: 1rem;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 20rem;
+  width: 100%;
+  text-align: center;
+  border: 1px solid var(--ut-border-color, #e5e3dc);
+  margin: 0 1rem;
+}
+
+.loading-overlay-spinner {
+  width: 3rem;
+  height: 3rem;
+  border: 4px solid var(--ut-gold, #e8a000);
+  border-top-color: transparent;
+  border-radius: 9999px;
+  animation: loadingSpin 1s linear infinite;
+  margin-bottom: 1rem;
+}
+
+@keyframes loadingSpin {
+  to { transform: rotate(360deg); }
+}
+
+.loading-overlay-msg {
+  font-weight: 700;
+  color: var(--ut-dark, #1a1a1a);
+  font-size: 1rem;
+  margin: 0 0 0.25rem;
+}
+
+.loading-overlay-sub {
+  font-size: 0.75rem;
+  color: #8a8880;
+  margin: 0;
+}

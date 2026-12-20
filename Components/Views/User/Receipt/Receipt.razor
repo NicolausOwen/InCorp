@@ -1,0 +1,211 @@
+@page "/Receipt/{Type}/{Id:int}"
+@using UT_WMSDotnet.Models
+@using WMS_UnitedTracors_Blazor.Services
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<UT_WMSDotnet.Data.ApplicationDbContext> DbFactory
+@inject IJSRuntime JSRuntime
+@layout WMS_UnitedTracors_Blazor.Components.Layout.MainLayout
+
+<LoadingOverlay IsVisible="FirstItem == null" Message="Memuat Bukti Transaksi..." SubMessage="Mohon tunggu sebentar..." />
+
+@if (FirstItem == null)
+{
+    <div class="p-8 text-center">Loading...</div>
+}
+else
+{
+    <div class="receipt-wrapper">
+        <div class="receipt-header">
+            <h1 class="receipt-title">
+                @(Type switch
+                {
+                    "Return" => "Bukti Pengembalian Barang",
+                    "Penyerahan" => "Bukti Berita Acara Serah Terima",
+                    "Pengajuan" => "Bukti Pengajuan Barang",
+                    _ => "Bukti Transaksi Barang"
+                })
+            </h1>
+            <p class="receipt-subtitle">Sistem Inventaris</p>
+        </div>
+
+        <table class="receipt-info-table">
+            <tr>
+                <td class="receipt-info-label">Tanggal Request</td>
+                <td class="receipt-info-val">: @FirstItem.created_at.ToString("dd MMM yyyy HH:mm:ss") WIB</td>
+            </tr>
+            <tr>
+                <td class="receipt-info-label">Nama Pemohon</td>
+                <td class="receipt-info-val">: @(FirstItem.applicant_name ?? FirstItem.Requester?.name)</td>
+            </tr>
+            <tr>
+                <td class="receipt-info-label">NRP</td>
+                <td class="receipt-info-val">: @(FirstItem.applicant_nrp ?? "-")</td>
+            </tr>
+            <tr>
+                <td class="receipt-info-label">Divisi</td>
+                <td class="receipt-info-val">: @(FirstItem.Division?.name ?? "-")</td>
+            </tr>
+            @if (!string.IsNullOrEmpty(FirstItem.event_name))
+            {
+                <tr>
+                    <td class="receipt-info-label">Keperluan / Event</td>
+                    <td class="receipt-info-val">: @FirstItem.event_name (@(FirstItem.event_date?.ToString("dd MMM yyyy") ?? "-"))</td>
+                </tr>
+            }
+            @if (Type == "Return" && FirstItem.updated_at != DateTime.MinValue)
+            {
+                <tr>
+                    <td class="receipt-info-label">Tanggal Dikembalikan</td>
+                    <td class="receipt-info-val">: @FirstItem.updated_at.ToString("dd MMM yyyy HH:mm:ss") WIB</td>
+                </tr>
+            }
+            @if (Type == "Penyerahan" && FirstItem.updated_at != DateTime.MinValue)
+            {
+                <tr>
+                    <td class="receipt-info-label">Tanggal Serah Terima</td>
+                    <td class="receipt-info-val">: @FirstItem.updated_at.ToString("dd MMM yyyy HH:mm:ss") WIB</td>
+                </tr>
+            }
+            @if (Type == "Penyerahan" && !string.IsNullOrEmpty(FirstItem.handover_notes))
+            {
+                <tr>
+                    <td class="receipt-info-label">Catatan Serah Terima</td>
+                    <td class="receipt-info-val">: @FirstItem.handover_notes</td>
+                </tr>
+            }
+            @if (!string.IsNullOrEmpty(FirstItem.notes))
+            {
+                <tr>
+                    <td class="receipt-info-label">Catatan</td>
+                    <td class="receipt-info-val">: @FirstItem.notes</td>
+                </tr>
+            }
+        </table>
+
+        <table class="receipt-items-table">
+            <thead class="receipt-items-thead">
+                <tr>
+                    <th class="receipt-items-th receipt-items-th--center">No</th>
+                    <th class="receipt-items-th receipt-items-th--left">SKU</th>
+                    <th class="receipt-items-th receipt-items-th--left">Nama Barang</th>
+                    <th class="receipt-items-th receipt-items-th--center">Qty</th>
+                    <th class="receipt-items-th receipt-items-th--center">Tipe Barang</th>
+                    <th class="receipt-items-th receipt-items-th--center">Info Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in Items.Select((v, i) => new { Index = i, Value = v }))
+                {
+                    <tr>
+                        <td class="receipt-items-td receipt-items-td--center">@(item.Index + 1)</td>
+                        <td class="receipt-items-td">@item.Value.Product?.sku</td>
+                        <td class="receipt-items-td">@item.Value.Product?.name</td>
+                        <td class="receipt-items-td receipt-items-td--center">@item.Value.quantity @(item.Value.Product?.Unit?.name ?? "--")</td>
+                        <td class="receipt-items-td receipt-items-td--center">
+                            @if (item.Value.request_type == "GIVEAWAY")
+                            {
+                                <span class="receipt-type-pill receipt-type-pill--giveaway">Request (Giveaway)</span>
+                            }
+                            else
+                            {
+                                <span class="receipt-type-pill receipt-type-pill--borrow">Peminjaman (Bisa Return)</span>
+                            }
+                        </td>
+                        <td class="receipt-items-td receipt-items-td--center receipt-status-text">
+                            @if (item.Value.request_type == "GIVEAWAY")
+                            {
+                                <span>-</span>
+                            }
+                            else
+                            {
+                                @if (item.Value.returned_quantity > 0)
+                                {
+                                    <span class="receipt-status-text--returned">
+                                        @item.Value.returned_quantity / @item.Value.quantity Kembali
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="receipt-status-text--unreturned">Belum Kembali</span>
+                                }
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        @if (Type == "Penyerahan" && !string.IsNullOrEmpty(FirstItem.handover_photo))
+        {
+            <div class="receipt-photo-section">
+                <p class="receipt-photo-title">Foto Bukti Serah Terima:</p>
+                <img src="@($"/{FirstItem.handover_photo.TrimStart('/')}")" alt="Bukti Serah Terima" class="receipt-photo-img" />
+            </div>
+        }
+
+        <p class="receipt-notice">
+            * Barang peminjaman (Wajib Kembali) harus dikembalikan dalam kondisi baik sesuai dengan jumlah yang dipinjam.<br>
+            * Bukti ini sah dan dicetak secara otomatis oleh sistem.
+        </p>
+
+        <table class="receipt-sign-table">
+            <tr>
+                <td class="receipt-sign-line">
+                    @(FirstItem.applicant_name ?? FirstItem.Requester?.name)
+                </td>
+                <td class="receipt-sign-spacer"></td>
+                <td class="receipt-sign-line">
+                    @(FirstItem.Approver?.name ?? "Admin / Manager")
+                </td>
+            </tr>
+            <tr>
+                <td class="receipt-sign-role">Pemohon (Penerima Barang)</td>
+                <td></td>
+                <td class="receipt-sign-role">Menyetujui (Pemberi Barang)</td>
+            </tr>
+        </table>
+    </div>
+
+    <script>
+        window.onload = function() {
+            setTimeout(function() {
+                window.print();
+            }, 500);
+        };
+    </script>
+}
+
+@code {
+    [Parameter] public string Type { get; set; } = "";
+    [Parameter] public int Id { get; set; }
+
+    private List<Transaction> Items = new();
+    private Transaction? FirstItem;
+
+    protected override async Task OnInitializedAsync()
+    {
+        using var dbContext = DbFactory.CreateDbContext();
+        var targetTx = await dbContext.Transactions
+            .Include(t => t.Product).ThenInclude(p => p!.Unit)
+            .Include(t => t.Requester)
+            .Include(t => t.Approver)
+            .Include(t => t.Division)
+            .FirstOrDefaultAsync(t => t.id == Id);
+
+        if (targetTx != null)
+        {
+            // Find all transactions in the same group (same created_at minute, requester, applicant)
+            var startRange = new DateTime(targetTx.created_at.Year, targetTx.created_at.Month, targetTx.created_at.Day, targetTx.created_at.Hour, targetTx.created_at.Minute, 0);
+            var endRange = startRange.AddMinutes(1);
+
+            Items = await dbContext.Transactions
+                .Include(t => t.Product).ThenInclude(p => p!.Unit)
+                .Where(t => t.requester_id == targetTx.requester_id &&
+                            t.applicant_name == targetTx.applicant_name &&
+                            t.created_at >= startRange && t.created_at < endRange)
+                .ToListAsync();
+
+            FirstItem = targetTx;
+        }
+    }
+}

@@ -1,0 +1,58 @@
+[
+    {
+        "id": 1,
+        "name": "Makanan",
+        "description": null,
+        "created_at": "2026-05-11 12:17:24",
+        "updated_at": "2026-05-11 12:17:24"
+    },
+    {
+        "id": 3,
+        "name": "Game",
+        "description": null,
+        "created_at": "2026-05-11 13:40:10",
+        "updated_at": "2026-05-11 13:40:10"
+    },
+    {
+        "id": 4,
+        "name": "Facility",
+        "description": null,
+        "created_at": "2026-05-11 13:40:10",
+        "updated_at": "2026-05-11 13:40:10"
+    },
+    {
+        "id": 5,
+        "name": "ATK",
+        "description": null,
+        "created_at": "2026-05-11 13:40:10",
+        "updated_at": "2026-05-11 13:40:10"
+    },
+    {
+        "id": 6,
+        "name": "Merchandise",
+        "description": null,
+        "created_at": "2026-05-11 13:40:10",
+        "updated_at": "2026-05-11 13:40:10"
+    },
+    {
+        "id": 8,
+        "name": "Alat Musik",
+        "description": null,
+        "created_at": "2026-05-11 13:40:11",
+        "updated_at": "2026-06-10 02:48:54"
+    },
+    {
+        "id": 9,
+        "name": "Elektronik",
+        "description": null,
+        "created_at": "2026-05-11 13:40:11",
+        "updated_at": "2026-05-11 13:40:11"
+    },
+    {
+        "id": 10,
+        "name": "Aset",
+        "description": "Aset Perusahaan",
+        "created_at": "2026-09-14 16:00:00",
+        "updated_at": "2026-09-14 16:00:00"
+    }
+]

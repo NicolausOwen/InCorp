@@ -1,0 +1,145 @@
+@page "/login"
+@layout Layout.AuthLayout
+@attribute [AllowAnonymous]
+@inject IConfiguration Configuration
+
+<PageTitle>Sistem Inventaris - Masuk</PageTitle>
+
+<div class="auth-header">
+    <h2 class="auth-title">Selamat Datang Kembali</h2>
+    <p class="auth-subtitle">Sistem Inventaris</p>
+</div>
+
+<!-- Success & Error messages -->
+@if (!string.IsNullOrEmpty(successMessage))
+{
+    <div class="auth-success-alert">
+        @successMessage
+    </div>
+}
+@if (IsError)
+{
+    <div class="auth-error-alert">
+        Email atau password salah.
+    </div>
+}
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div class="auth-error-alert">
+        @errorMessage
+    </div>
+}
+
+<form method="POST" action="/api/auth/login" data-enhance="false">
+    <AntiforgeryToken />
+
+    <!-- Email Address -->
+    <div class="auth-field">
+        <label for="email" class="ut-form-label">Email</label>
+        <input id="email" class="ut-form-control" type="email" name="email" required autofocus autocomplete="username" />
+    </div>
+
+    <!-- Password -->
+    <div class="auth-field">
+        <div class="auth-field-header">
+            <label for="password" class="ut-form-label">Password</label>
+            <a class="auth-link" href="/forgot-password">
+                Forgot Password?
+            </a>
+        </div>
+        <div class="password-input-wrapper">
+            <input id="password" class="ut-form-control"
+                            type="password"
+                            name="password"
+                            required autocomplete="current-password" />
+            <button type="button" id="togglePassword" class="toggle-password-btn">
+                <svg id="eyeIcon" style="width: 20px; height: 20px;" fill="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                </svg>
+                <svg id="eyeSlashIcon" style="width: 20px; height: 20px; display: none;" fill="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- Remember Me -->
+    <div class="remember-me-wrapper">
+        <label for="remember_me" class="remember-me-label">
+            <input id="remember_me" type="checkbox" name="remember_me" value="true">
+            <span>Keep me signed in</span>
+        </label>
+    </div>
+
+    <div class="login-actions">
+        <button type="submit" class="ut-btn ut-btn--primary login-btn">
+            Log in
+        </button>
+    </div>
+</form>
+
+@if (Configuration.GetValue<bool>("AzureAd:Enabled", false))
+{
+    <div class="login-actions">
+        <a class="ut-btn ut-btn--secondary login-btn" href="/auth/microsoft" data-enhance-nav="false">
+            Continue with Microsoft
+        </a>
+    </div>
+}
+
+<div id="loginLoadingOverlay" class="login-overlay hidden">
+    <div class="login-overlay-card">
+        <div class="login-spinner"></div>
+        <h4 style="font-weight: 700; color: var(--ut-dark); font-size: var(--font-size-base); margin: 0 0 4px 0;">Memproses Masuk...</h4>
+        <p style="font-size: var(--font-size-xs); color: var(--ut-muted); margin: 0;">Mohon tunggu sebentar, sedang memuat sistem...</p>
+    </div>
+</div>
+
+<script>
+    (function() {
+        var togglePassword = document.getElementById('togglePassword');
+        var password = document.getElementById('password');
+        var eyeIcon = document.getElementById('eyeIcon');
+        var eyeSlashIcon = document.getElementById('eyeSlashIcon');
+
+        if (togglePassword) {
+            togglePassword.addEventListener('click', function (e) {
+                e.preventDefault();
+                var type = password.getAttribute('type') === 'password' ? 'text' : 'password';
+                password.setAttribute('type', type);
+                eyeIcon.classList.toggle('hidden');
+                eyeSlashIcon.classList.toggle('hidden');
+            });
+        }
+
+        var form = document.querySelector('form[action="/api/auth/login"]');
+        var overlay = document.getElementById('loginLoadingOverlay');
+
+        if (form && overlay) {
+            form.addEventListener('submit', function() {
+                overlay.classList.remove('hidden');
+            });
+        }
+    })();
+</script>
+
+@code {
+    [Parameter]
+    [SupplyParameterFromQuery]
+    public string? error { get; set; }
+
+    [Parameter]
+    [SupplyParameterFromQuery]
+    public string? errorMessage { get; set; }
+
+    [Parameter]
+    [SupplyParameterFromQuery]
+    public string? successMessage { get; set; }
+
+    [Parameter]
+    [SupplyParameterFromQuery]
+    public string? ReturnUrl { get; set; }
+
+    private bool IsError => error == "1";
+}

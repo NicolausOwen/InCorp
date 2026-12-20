@@ -1,0 +1,741 @@
+@page "/TransactionHistory"
+@page "/Transactions/History"
+@using Microsoft.AspNetCore.Components.Authorization
+@using System.Security.Claims
+@using UT_WMSDotnet.Models
+@using WMS_UnitedTracors_Blazor.Services
+@inject TransactionService TransactionService
+@inject DivisionService DivisionService
+@inject AuthenticationStateProvider AuthStateProvider
+@inject DashboardStateService DashboardState
+@implements IDisposable
+@rendermode InteractiveServer
+
+<PageTitle>Sistem Inventaris - Riwayat Transaksi</PageTitle>
+
+<LoadingOverlay IsVisible="IsLoading" Message="Memuat Riwayat Transaksi..." SubMessage="Mohon tunggu sebentar..." />
+
+<div class="th-page">
+    <div class="th-container">
+        
+        <div class="th-header">
+            <h1 class="th-title">Riwayat <span class="th-title-accent">Transaksi</span></h1>
+            <div class="th-subtitle">@DateTime.Now.ToString("dddd, dd MMMM yyyy")</div>
+        </div>
+
+        <div class="th-filter-card">
+            @* Collapsible Header *@
+            <div @onclick="ToggleFilters" 
+                 role="button"
+                 tabindex="0"
+                 class="th-filter-toggle @(ShowFilters ? "th-filter-toggle--open" : "")">
+                <div class="th-filter-toggle-left">
+                    <svg class="th-filter-toggle-icon" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 3c2.755 0 5.455.232 8.083.678.533.09.917.556.917 1.096v1.044a2.25 2.25 0 0 1-.659 1.591l-5.432 5.432a2.25 2.25 0 0 0-.659 1.591v2.927a2.25 2.25 0 0 1-1.244 2.013L9.75 21v-6.568a2.25 2.25 0 0 0-.659-1.591L3.659 7.409A2.25 2.25 0 0 1 3 5.818V4.774c0-.54.384-1.006.917-1.096A48.32 48.32 0 0 1 12 3Z"/>
+                    </svg>
+                    <span class="th-filter-toggle-text">Filter Pencarian</span>
+                    @if(HasActiveFilters)
+                    {
+                        <span class="th-filter-active-pill">
+                            Aktif: @GetActiveFiltersText()
+                        </span>
+                    }
+                </div>
+                <div>
+                    <svg class="th-filter-arrow @(!ShowFilters ? "th-filter-arrow--collapsed" : "")" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5"/>
+                    </svg>
+                </div>
+            </div>
+
+            @* Collapsible Content *@
+            @if (ShowFilters)
+            {
+                <div class="th-filter-content">
+                    <!-- Section: Quick Filter / Tipe Transaksi -->
+                    <div>
+                        <span class="th-filter-section-title">Tipe Transaksi (Saringan Cepat)</span>
+                        <div class="th-quick-filter-row">
+                            <button type="button" @onclick='() => SetQuickFilter(null, null)' 
+                                    class='th-quick-btn @(FilterType == null && FilterRequestType == null ? "th-quick-btn--active-all" : "")'>
+                                <svg class="th-quick-icon" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6A2.25 2.25 0 0 1 6 3.75h2.25A2.25 2.25 0 0 1 10.5 6v2.25a2.25 2.25 0 0 1-2.25 2.25H6a2.25 2.25 0 0 1-2.25-2.25V6ZM3.75 15.75A2.25 2.25 0 0 1 6 13.5h2.25a2.25 2.25 0 0 1 2.25 2.25V18a2.25 2.25 0 0 1-2.25 2.25H6A2.25 2.25 0 0 1 3.75 18v-2.25ZM13.5 6a2.25 2.25 0 0 1 2.25-2.25H18A2.25 2.25 0 0 1 20.25 6v2.25A2.25 2.25 0 0 1 18 10.5h-2.25a2.25 2.25 0 0 1-2.25-2.25V6ZM13.5 15.75a2.25 2.25 0 0 1 2.25-2.25H18a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 18 20.25h-2.25A2.25 2.25 0 0 1 13.5 18v-2.25Z" /></svg>
+                                Semua Transaksi
+                            </button>
+                            <button type="button" @onclick='() => SetQuickFilter("OUT", "GIVEAWAY")' 
+                                    class='th-quick-btn @(FilterType == "OUT" && FilterRequestType == "GIVEAWAY" ? "th-quick-btn--active-giveaway" : "")'>
+                                <svg class="th-quick-icon" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 11.25v8.25a1.5 1.5 0 0 1-1.5 1.5H5.25a1.5 1.5 0 0 1-1.5-1.5v-8.25M12 4.875A2.625 2.625 0 1 0 9.375 7.5H12m0-2.625A2.625 2.625 0 1 1 14.625 7.5H12m0-2.625V7.5m-9 0h18M12 7.5v13.5" /></svg>
+                                Giveaway
+                            </button>
+                            <button type="button" @onclick='() => SetQuickFilter("OUT", "BORROW")' 
+                                    class='th-quick-btn @(FilterType == "OUT" && FilterRequestType == "BORROW" ? "th-quick-btn--active-borrow" : "")'>
+                                <svg class="th-quick-icon" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 12c0-1.232-.046-2.453-.138-3.662a4.006 4.006 0 0 0-3.7-3.7 48.656 48.656 0 0 0-7.324 0 4.006 4.006 0 0 0-3.7 3.7C4.547 9.547 4.5 10.768 4.5 12s.047 2.453.138 3.662a4.006 4.006 0 0 0 3.7 3.7 48.656 48.656 0 0 0 7.324 0 4.006 4.006 0 0 0 3.7-3.7c.092-1.209.138-2.43.138-3.662Z" /><path stroke-linecap="round" stroke-linejoin="round" d="M9 10.5h6M9 13.5h6" /></svg>
+                                Borrow
+                            </button>
+                            <button type="button" @onclick='() => SetQuickFilter("OUT", null)' 
+                                    class='th-quick-btn @(FilterType == "OUT" && FilterRequestType == null ? "th-quick-btn--active-both" : "")'>
+                                <svg class="th-quick-icon" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 21 3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5" /></svg>
+                                Giveaway & Borrow
+                            </button>
+                            @if (UserRole != null && !IsStaffOrUser)
+                            {
+                                <button type="button" @onclick='() => SetQuickFilter("IN", null)' 
+                                        class='th-quick-btn @(FilterType == "IN" ? "th-quick-btn--active-in" : "")'>
+                                    <svg class="th-quick-icon" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 3.75H6.912a2.25 2.25 0 0 0-2.15 1.588L2.35 13.177a2.25 2.25 0 0 0-.1.661V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18v-4.162c0-.224-.034-.447-.1-.661L19.24 5.338a2.25 2.25 0 0 0-2.15-1.588H15M9 3.75h6M9 3.75v3.75m6-3.75v3.75M9 7.5h6" /></svg>
+                                    Stock In
+                                </button>
+                            }
+                        </div>
+                    </div>
+
+                    <!-- Divider -->
+                    <div class="th-divider"></div>
+
+                    <!-- Section: Detail Filters (Dates) -->
+                    <div class="th-date-grid">
+                        <div class="th-input-group">
+                            <label class="th-input-label">Start Date</label>
+                            <input type="date" @bind="StartDate" class="th-date-input">
+                        </div>
+                        <div class="th-input-group">
+                            <label class="th-input-label">End Date</label>
+                            <input type="date" @bind="EndDate" class="th-date-input">
+                        </div>
+                    </div>
+
+                    <!-- Action Buttons -->
+                    <div class="th-filter-actions">
+                        <button type="button" @onclick="ResetFilters" class="th-btn-reset">
+                            <svg class="th-action-icon" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>
+                            Reset Filters
+                        </button>
+                        <button type="button" @onclick="() => LoadData(1)" class="th-btn-apply">
+                            <svg class="th-action-icon" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3c2.755 0 5.455.232 8.083.678.533.09.917.556.917 1.096v1.044a2.25 2.25 0 0 1-.659 1.591l-5.432 5.432a2.25 2.25 0 0 0-.659 1.591v2.927a2.25 2.25 0 0 1-1.244 2.013L9.75 21v-6.568a2.25 2.25 0 0 0-.659-1.591L3.659 7.409A2.25 2.25 0 0 1 3 5.818V4.774c0-.54.384-1.006.917-1.096A48.32 48.32 0 0 1 12 3Z" /></svg>
+                            Apply Filters
+                        </button>
+                    </div>
+                </div>
+            }
+        </div>
+
+        @if (!string.IsNullOrEmpty(SuccessMessage))
+        {
+            <div class="th-alert th-alert--success">
+                <svg class="th-alert-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                @SuccessMessage
+            </div>
+        }
+        @if (!string.IsNullOrEmpty(ErrorMessage))
+        {
+            <div class="th-alert th-alert--danger">
+                <svg class="th-alert-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                @ErrorMessage
+            </div>
+        }
+
+        @if (Transactions == null || !Transactions.Any())
+        {
+            <div class="th-empty-card">
+                <svg class="th-empty-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+                <p class="th-empty-title">Tidak ada riwayat transaksi.</p>
+                <p class="th-empty-desc">Coba sesuaikan filter atau rentang tanggal Anda.</p>
+            </div>
+        }
+        else
+        {
+            <div class="th-group-list">
+                @foreach (var group in GroupedTransactions)
+                {
+                    var items = group.Value;
+                    var firstItem = items.First();
+                    bool isExpanded = ExpandedGroups.Contains(group.Key);
+                    var groupId = group.Key;
+                    
+                    var isGiveaway = firstItem.type == "OUT" && firstItem.request_type == "GIVEAWAY";
+                    var isBorrow = firstItem.type == "OUT" && firstItem.request_type == "BORROW";
+                    var isStockIn = firstItem.type == "IN";
+
+                    string cardModifier = isGiveaway ? "th-accordion-card--giveaway" : (isBorrow ? "th-accordion-card--borrow" : "th-accordion-card--stockin");
+                    string headerModifier = isGiveaway ? "th-accordion-header--giveaway" : (isBorrow ? "th-accordion-header--borrow" : "th-accordion-header--stockin");
+                    string iconModifier = isGiveaway ? "th-type-icon--giveaway" : (isBorrow ? "th-type-icon--borrow" : "th-type-icon--stockin");
+
+                    <div class="th-accordion-card @cardModifier">
+                        <!-- Header Accordion -->
+                        <div @onclick="() => ToggleGroup(groupId)" class="th-accordion-header @headerModifier">
+                            <div class="th-accordion-left">
+                                <div class="th-type-icon @iconModifier">
+                                    @if(isGiveaway) {
+                                        <svg class="th-svg-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+                                    } else if(isBorrow) {
+                                        <svg class="th-svg-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                                    } else {
+                                        <svg class="th-svg-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/></svg>
+                                    }
+                                </div>
+                                <div class="th-accordion-meta">
+                                    <div class="th-title-row">
+                                        <h3 class="th-group-name">
+                                            @(firstItem.type == "IN" ? "Stock In" : (string.IsNullOrEmpty(firstItem.event_name) ? (isGiveaway ? "Request Barang" : "Peminjaman Barang") : firstItem.event_name))
+                                        </h3>
+                                        <div class="th-badges-wrap">
+                                            <span class="th-badge th-badge--count">@items.Count Items</span>
+                                            @if(isGiveaway) {
+                                                <span class="th-badge th-badge--giveaway">Giveaway</span>
+                                            } else if (isBorrow) {
+                                                <span class="th-badge th-badge--borrow">Borrow</span>
+                                            } else {
+                                                <span class="th-badge th-badge--stockin">Stock In</span>
+                                            }
+                                            
+                                            @if(firstItem.status == "PENDING" || firstItem.status == "PENDING_STAFF_INVENTORY" || firstItem.status == "PENDING_ADMIN" || firstItem.status == "PENDING_MANAGER") {
+                                                <span class="th-badge th-badge--waiting">Waiting</span>
+                                            } else if(firstItem.status == "APPROVED" || firstItem.status == "COMPLETED") {
+                                                <span class="th-badge th-badge--approved">Approved</span>
+                                            } else if(firstItem.status == "REVISION" || firstItem.status == "REVISION_BY_STAFF_INVENTORY" || firstItem.status == "REVISION_BY_ADMIN" || firstItem.status == "REVISION_BY_MANAGER") {
+                                                <span class="th-badge th-badge--revision">Revision</span>
+                                            } else if(firstItem.status == "REJECTED") {
+                                                <span class="th-badge th-badge--rejected">Rejected</span>
+                                            } else if(firstItem.status == "WAITING_HANDOVER" || firstItem.status == "WAITING_ADMIN_HANDOVER" || firstItem.status == "WAITING_HANDOVER_CONFIRM") {
+                                                <span class="th-badge th-badge--handover">Handover Process</span>
+                                            } else {
+                                                <span class="th-badge th-badge--count">@firstItem.status</span>
+                                            }
+                                        </div>
+                                    </div>
+                                    <div class="th-meta-row">
+                                        <div class="th-meta-item">
+                                            <svg class="th-meta-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+                                            @(firstItem.applicant_name ?? firstItem.Requester?.name ?? "-")
+                                        </div>
+                                        <div class="th-meta-item">
+                                            <svg class="th-meta-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                                            @(firstItem.created_at.ToString("MMM dd, yyyy"))
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="th-accordion-right">
+                                <div class="th-toggle-btn">
+                                    <svg class="th-arrow-icon @(isExpanded ? "th-arrow-icon--expanded" : "")" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                                </div>
+                            </div>
+                        </div>
+
+                        @if(isExpanded)
+                        {
+                            <div class="th-accordion-body">
+                                <div class="th-body-grid">
+                                    
+                                    <!-- Kolom 1: Vertical Timeline (1/4 Lebar pada Desktop) -->
+                                    <div class="th-col-timeline th-timeline-card">
+                                        <h4 class="th-timeline-heading">
+                                            <svg class="th-timeline-title-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+                                            Status Pelacakan
+                                        </h4>
+                                        
+                                        <div class="th-timeline-flow">
+                                            <!-- Vertical connecting line -->
+                                            <div class="th-timeline-track"></div>
+
+                                            @{ var steps = TransactionPresentation.GetGroupSteps(items, TimelineContext.History); }
+                                            @for (int i = 0; i < steps.Count; i++)
+                                            {
+                                                var step = steps[i];
+                                                string dotClass = step.Status == "DONE" ? "th-timeline-dot--done" :
+                                                                  step.Status == "ACTIVE" ? "th-timeline-dot--active" :
+                                                                  step.Status == "WARNING" ? "th-timeline-dot--warning" :
+                                                                  step.Status == "DANGER" ? "th-timeline-dot--danger" : "";
+                                                string nameClass = step.Status == "DONE" ? "th-timeline-name--done" :
+                                                                   step.Status == "ACTIVE" ? "th-timeline-name--active" :
+                                                                   step.Status == "WARNING" ? "th-timeline-name--warning" :
+                                                                   step.Status == "DANGER" ? "th-timeline-name--danger" : "th-timeline-name--default";
+                                                <div class="th-timeline-item">
+                                                    <div class="th-timeline-dot @dotClass">
+                                                        @if (step.Status == "DONE") {
+                                                            <div class="th-dot-fill th-dot-fill--done">
+                                                                <svg class="th-step-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/></svg>
+                                                            </div>
+                                                        } else if (step.Status == "ACTIVE") {
+                                                            <span class="th-dot-ping-wrap">
+                                                                <span class="th-dot-ping"></span>
+                                                                <span class="th-dot-inner-active"></span>
+                                                            </span>
+                                                        } else if (step.Status == "WARNING") {
+                                                            <div class="th-dot-fill th-dot-fill--warning">
+                                                                <svg class="th-step-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                                                            </div>
+                                                        } else if (step.Status == "DANGER") {
+                                                            <div class="th-dot-fill th-dot-fill--danger">
+                                                                <svg class="th-step-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M6 18L18 6M6 6l12 12"/></svg>
+                                                            </div>
+                                                        } else {
+                                                            <div class="th-dot-inner-default"></div>
+                                                        }
+                                                    </div>
+                                                    <!-- Text Info -->
+                                                    <div class="th-timeline-body">
+                                                        <span class="th-timeline-name @nameClass">@step.Name</span>
+                                                        <span class="th-timeline-sub @(step.Status == "WARNING" ? "th-timeline-sub--warning" : (step.Status == "DANGER" ? "th-timeline-sub--danger" : ""))">
+                                                            @if (step.Status == "DONE") {
+                                                                <span>@(string.IsNullOrEmpty(step.ApproverName) ? "Selesai dilakukan" : $"Reviewed By {step.ApproverName}")</span>
+                                                            } else if (step.Status == "ACTIVE") {
+                                                                <span>Sedang diproses</span>
+                                                            } else if (step.Status == "WARNING") {
+                                                                <span class="th-timeline-sub--warning">Revisi @(string.IsNullOrEmpty(step.ApproverName) ? "" : $"oleh {step.ApproverName}")</span>
+                                                            } else if (step.Status == "DANGER") {
+                                                                <span class="th-timeline-sub--danger">Ditolak @(string.IsNullOrEmpty(step.ApproverName) ? "" : $"oleh {step.ApproverName}")</span>
+                                                            } else {
+                                                                <span>Sedang diproses</span>
+                                                            }
+                                                        </span>
+                                                        @if (!string.IsNullOrEmpty(step.SubLabel)) {
+                                                            <span class="th-timeline-sub">@step.SubLabel</span>
+                                                        }
+                                                        @if (step.CompletedAt.HasValue) {
+                                                            <span class="th-timeline-time">
+                                                                <svg class="th-time-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0"/></svg>
+                                                                @step.CompletedAt.Value.ToString("dd MMM yyyy HH:mm") WIB
+                                                            </span>
+                                                        }
+                                                    </div>
+                                                </div>
+                                            }
+                                        </div>
+                                    </div>
+
+                                    <!-- Kolom 2: Detail, Aksi, & Daftar Produk (3/4 Lebar pada Desktop) -->
+                                    <div class="th-col-details th-details-col">
+                                    
+                                    <!-- Dokumen Pembukuan (PDF) -->
+                                    @if (firstItem.type == "OUT") {
+                                        <div class="th-docs-bar">
+                                            <span class="th-docs-label">Dokumen Pembukuan (PDF):</span>
+
+                                            <a href="/api/pdf/receipt-request/@groupId" target="_blank" @onclick:stopPropagation="true" class="th-doc-btn th-doc-btn--request">
+                                                <svg class="th-doc-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                                                1. Bukti Pengajuan
+                                            </a>
+                                            
+                                            @{
+                                                bool isRejectedGroup = items.All(i => i.status != null && (i.status == "REJECTED" || i.status.StartsWith("REJECTED")));
+                                                bool isHandoverReady = !isRejectedGroup && (items.Any(i => TransactionService.HasStoredFiles(i.handover_photo)) || firstItem.status == "WAITING_HANDOVER" || firstItem.status == "WAITING_ADMIN_HANDOVER" || firstItem.status == "WAITING_HANDOVER_CONFIRM" || firstItem.status == "COMPLETED");
+                                            }
+
+                                            @if (isHandoverReady) {
+                                                <a href="/api/pdf/receipt-handover/@groupId" target="_blank" @onclick:stopPropagation="true" class="th-doc-btn th-doc-btn--handover">
+                                                    <svg class="th-doc-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                                                    2. Bukti Penyerahan
+                                                </a>
+                                            } else {
+                                                <span class="th-doc-btn--disabled" title="Bisa diakses setelah barang diserahkan.">
+                                                    <svg class="th-doc-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                                                    2. Bukti Penyerahan
+                                                </span>
+                                            }
+                                            
+                                            @if (isBorrow) {
+                                                if (!isRejectedGroup && (firstItem.returned_quantity >= firstItem.quantity || items.Any(i => i.returned_quantity > 0)) && (firstItem.status == "APPROVED" || firstItem.status == "COMPLETED")) {
+                                                    <a href="/api/pdf/receipt-return/@groupId" target="_blank" @onclick:stopPropagation="true" class="th-doc-btn th-doc-btn--return">
+                                                        <svg class="th-doc-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                                                        3. Bukti Pengembalian
+                                                    </a>
+                                                } else {
+                                                    <span class="th-doc-btn--disabled">
+                                                        <svg class="th-doc-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                                                        3. Bukti Pengembalian
+                                                    </span>
+                                                }
+                                            } else {
+                                                if (!isRejectedGroup && items.Any(i => TransactionService.HasStoredFiles(i.documentation_photo))) {
+                                                    <a href="/api/pdf/receipt-documentation/@groupId" target="_blank" @onclick:stopPropagation="true" class="th-doc-btn th-doc-btn--documentation">
+                                                        <svg class="th-doc-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                                                        3. Bukti Dokumentasi
+                                                    </a>
+                                                } else {
+                                                    <span class="th-doc-btn--disabled">
+                                                        <svg class="th-doc-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                                                        3. Bukti Dokumentasi
+                                                    </span>
+                                                }
+                                            }
+                                        </div>
+                                    }
+
+                                    <div class="th-stats-grid">
+                                        <!-- PEMOHON Card -->
+                                        <div class="th-stat-card">
+                                            <div class="th-stat-icon-wrap th-stat-icon-wrap--amber">
+                                                <svg class="th-stat-svg" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z" />
+                                                </svg>
+                                            </div>
+                                            <div class="th-stat-info">
+                                                <span class="th-stat-label">PEMOHON</span>
+                                                <span class="th-stat-val">@(firstItem.applicant_name ?? firstItem.Requester?.name ?? "-")</span>
+                                                <span class="th-stat-sub">NRP: @(firstItem.applicant_nrp ?? "-")</span>
+                                            </div>
+                                        </div>
+
+                                        <!-- EVENT / PROGRAM Card -->
+                                        <div class="th-stat-card">
+                                            <div class="th-stat-icon-wrap th-stat-icon-wrap--emerald">
+                                                <svg class="th-stat-svg" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
+                                                </svg>
+                                            </div>
+                                            <div class="th-stat-info">
+                                                <span class="th-stat-label">EVENT / PROGRAM</span>
+                                                @if (firstItem.type == "OUT") {
+                                                    <span class="th-stat-val">@(firstItem.event_name ?? "-")</span>
+                                                    <span class="th-stat-sub">@(firstItem.event_date?.ToString("dd MMM yyyy") ?? "-")</span>
+                                                } else {
+                                                    <span class="th-stat-val th-stat-val--muted">-</span>
+                                                }
+                                            </div>
+                                        </div>
+
+                                        <!-- DIVISI Card -->
+                                        <div class="th-stat-card">
+                                            <div class="th-stat-icon-wrap th-stat-icon-wrap--purple">
+                                                <svg class="th-stat-svg" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 21h16.5M4.5 3h15M5.25 3v18m13.5-18v18M9 6.75h1.5m-1.5 3h1.5m-1.5 3h1.5m3-6H15m-1.5 3H15m-1.5 3H15M9 16.5h1.5m3 0H15M21 21M3 21" />
+                                                </svg>
+                                            </div>
+                                            <div class="th-stat-info">
+                                                <span class="th-stat-label">DIVISI</span>
+                                                <span class="th-stat-val">@(firstItem.Division?.name ?? "-")</span>
+                                            </div>
+                                        </div>
+
+                                        <!-- TOTAL CREDIT Card -->
+                                        <div class="th-stat-card">
+                                            <div class="th-stat-icon-wrap th-stat-icon-wrap--blue">
+                                                <svg class="th-stat-svg" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a2.25 2.25 0 0 0-2.25-2.25H15a3 3 0 1 1-6 0H5.25A2.25 2.25 0 0 0 3 12m18 0v6a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 18v-6m18 0V9M3 12V9m18-3a2.25 2.25 0 0 0-2.25-2.25H5.25A2.25 2.25 0 0 0 3 6" />
+                                                </svg>
+                                            </div>
+                                            <div class="th-stat-info">
+                                                <span class="th-stat-label">TOTAL KREDIT KELUAR</span>
+                                                @if (firstItem.type == "OUT") {
+                                                    var totalCredit = items.Where(i => i.request_type == "GIVEAWAY").Sum(i => i.quantity * (i.Product?.value ?? 0));
+                                                    if (totalCredit > 0)
+                                                    {
+                                                        <span class="th-stat-val th-stat-val--accent">
+                                                            @(((double)totalCredit).ToString("N0")) <span class="th-pts-unit">poin</span>
+                                                        </span>
+                                                    } else {
+                                                        <span class="th-stat-val th-stat-val--muted">-</span>
+                                                    }
+                                                } else {
+                                                    <span class="th-stat-val th-stat-val--muted">-</span>
+                                                }
+                                            </div>
+                                        </div>
+                                    </div>
+                                    
+                                    @if (!string.IsNullOrEmpty(firstItem.notes))
+                                    {
+                                        <div class="th-notes-card">
+                                            <span class="th-notes-title">Catatan</span>
+                                            <p class="th-notes-text">@firstItem.notes</p>
+                                        </div>
+                                    }
+
+                                    <!-- Table of Items (Tracking.razor style) -->
+                                    <div class="th-table-container">
+                                        <table class="th-table">
+                                            <thead>
+                                                <tr class="th-thead-row">
+                                                    <th class="th-th">Product Details</th>
+                                                    <th class="th-th">Qty / Stok</th>
+                                                    <th class="th-th">Credit</th>
+                                                    <th class="th-th">Type</th>
+                                                    <th class="th-th">Reviewed By</th>
+                                                    <th class="th-th">Processed At</th>
+                                                    <th class="th-th th-th--right">Status / Aksi</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @foreach (var item in items)
+                                                {
+                                                    <tr class="th-tbody-row">
+                                                        <td class="th-td">
+                                                            <div class="th-prod-cell">
+                                                                <div class="th-prod-thumb">
+                                                                    <img src="@ImageHelper.ResolveProduct(item.Product, "/img/logo.svg")" class="th-prod-img">
+                                                                </div>
+                                                                <div class="th-prod-info">
+                                                                    <div class="th-prod-name">@(item.Product?.name)</div>
+                                                                    <code class="th-prod-sku">@(item.Product?.sku)</code>
+                                                                </div>
+                                                            </div>
+                                                        </td>
+                                                        <td class="th-td">
+                                                            <div class="th-qty-val">
+                                                                @item.quantity
+                                                                <span class="th-qty-unit">Pcs</span>
+                                                            </div>
+                                                            <div class="th-stock-sub">Stock: @(item.Product?.current_stock)</div>
+                                                        </td>
+                                                        <td class="th-td">
+                                                            @if (item.request_type == "GIVEAWAY" && item.Product?.value > 0)
+                                                            {
+                                                                <div class="th-credit-val">
+                                                                    <svg class="th-credit-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                                                    @(((double)((item.quantity ?? 0) * item.Product!.value)).ToString("N0"))
+                                                                </div>
+                                                                <div class="th-credit-sub">@(((double)item.Product!.value).ToString("N0")) per unit</div>
+                                                            }
+                                                            else
+                                                            {
+                                                                <span class="th-text-muted">-</span>
+                                                            }
+                                                        </td>
+                                                        <td class="th-td">
+                                                            @if (item.request_type == "BORROW") {
+                                                                <span class="th-type-pill th-type-pill--borrow">BORROW</span>
+                                                            } else if (item.request_type == "GIVEAWAY") {
+                                                                <span class="th-type-pill th-type-pill--giveaway">GIVEAWAY</span>
+                                                            } else {
+                                                                <span class="th-type-pill th-type-pill--stockin">STOCK IN</span>
+                                                            }
+                                                        </td>
+                                                        <td class="th-td">
+                                                            @if (item.StaffInventoryApprover != null) {
+                                                                <div class="th-approver-row">Staff Inv: <span class="th-approver-name">@item.StaffInventoryApprover.name</span></div>
+                                                            }
+                                                            @if (item.AdminApprover != null) {
+                                                                <div class="th-approver-row">Admin: <span class="th-approver-name">@item.AdminApprover.name</span></div>
+                                                            }
+                                                            @if (item.ManagerApprover != null) {
+                                                                <div class="th-approver-row">Manager: <span class="th-approver-name">@item.ManagerApprover.name</span></div>
+                                                            }
+                                                            @if (item.StaffInventoryApprover == null && item.AdminApprover == null && item.ManagerApprover == null && item.Approver != null) {
+                                                                <div class="th-approver-row">Reviewer: <span class="th-approver-name">@item.Approver.name</span></div>
+                                                            }
+                                                            @if (item.Approver == null && item.StaffInventoryApprover == null) {
+                                                                <span class="th-text-muted">-</span>
+                                                            }
+                                                        </td>
+                                                        <td class="th-td">
+                                                            @if (item.status != "PENDING" && item.status != "PENDING_STAFF_INVENTORY" && item.status != "PENDING_ADMIN" && item.status != "PENDING_MANAGER") {
+                                                                <div class="th-date-main">@(item.updated_at.ToString("dd MMM yyyy"))</div>
+                                                                <div class="th-date-time">@(item.updated_at.ToString("HH:mm")) WIB</div>
+                                                            } else {
+                                                                <span class="th-text-muted">-</span>
+                                                            }
+                                                        </td>
+                                                        <td class="th-td th-td--right">
+                                                            @if (item.status == "PENDING" || item.status == "PENDING_STAFF_INVENTORY" || item.status == "PENDING_ADMIN" || item.status == "PENDING_MANAGER") {
+                                                                <span class="th-status-badge th-status-badge--waiting">WAITING</span>
+                                                            } else if (item.status == "APPROVED" || item.status == "COMPLETED") {
+                                                                <span class="th-status-badge th-status-badge--approved">APPROVED</span>
+                                                            } else if (item.status == "REVISION" || item.status == "REVISION_BY_STAFF_INVENTORY" || item.status == "REVISION_BY_ADMIN" || item.status == "REVISION_BY_MANAGER") {
+                                                                <span class="th-status-badge th-status-badge--revision">REVISION</span>
+                                                            } else if (item.status == "REJECTED") {
+                                                                <span class="th-status-badge th-status-badge--rejected">REJECTED</span>
+                                                            } else if (item.status == "WAITING_HANDOVER" || item.status == "WAITING_ADMIN_HANDOVER" || item.status == "WAITING_HANDOVER_CONFIRM") {
+                                                                <span class="th-status-badge th-status-badge--handover">HANDOVER</span>
+                                                            } else {
+                                                                <span class="th-status-badge th-status-badge--default">@item.status</span>
+                                                            }
+                                                        </td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+
+            @if (TotalPages > 1)
+            {
+                <div class="th-pagination-card">
+                    <span class="th-pagination-info">Halaman <span class="th-page-current">@CurrentPage</span> dari @TotalPages</span>
+                    <div class="th-pagination-btns">
+                        <button disabled="@(CurrentPage == 1)" @onclick="() => LoadData(CurrentPage - 1)" class="th-page-btn">
+                            <svg class="th-page-btn-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+                        </button>
+                        <button disabled="@(CurrentPage == TotalPages)" @onclick="() => LoadData(CurrentPage + 1)" class="th-page-btn">
+                            <svg class="th-page-btn-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                        </button>
+                    </div>
+                </div>
+            }
+        }
+    </div>
+</div>
+
+
+
+@code {
+    private List<Transaction>? Transactions;
+    private Dictionary<string, List<Transaction>> GroupedTransactions = new();
+    private HashSet<string> ExpandedGroups = new();
+    private List<Division> Divisions = new();
+    
+    private int CurrentPage = 1;
+    private int PageSize = 10;
+    private int TotalPages = 1;
+    private int TotalItems = 0;
+    
+    private string? FilterType;
+    private string? FilterRequestType;
+    private string? FilterIsReturnedStr;
+    private DateTime? StartDate;
+    private DateTime? EndDate;
+
+    private bool ShowFilters = false;
+    private bool HasActiveFilters => StartDate.HasValue || EndDate.HasValue || !string.IsNullOrEmpty(FilterType) || !string.IsNullOrEmpty(FilterRequestType);
+    
+    private string GetActiveFiltersText()
+    {
+        var active = new List<string>();
+        if (StartDate.HasValue || EndDate.HasValue) active.Add("Tanggal");
+        if (!string.IsNullOrEmpty(FilterType)) active.Add("Tipe");
+        if (!string.IsNullOrEmpty(FilterRequestType)) active.Add("Kategori");
+        return string.Join(", ", active);
+    }
+    
+    private void ToggleFilters()
+    {
+        ShowFilters = !ShowFilters;
+    }
+
+    private int CurrentUserId = 0;
+    private string? UserRole;
+    private bool IsStaffOrUser => string.Equals(UserRole, "staff", StringComparison.OrdinalIgnoreCase) || string.Equals(UserRole, "user", StringComparison.OrdinalIgnoreCase);
+    
+    private string? ErrorMessage { get; set; }
+    private string? SuccessMessage { get; set; }
+    private string? ModalErrorMessage { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+
+        if (user.Identity != null && user.Identity.IsAuthenticated)
+        {
+            if (int.TryParse(user.FindFirst(ClaimTypes.NameIdentifier)?.Value, out int id))
+                CurrentUserId = id;
+            UserRole = user.FindFirst(ClaimTypes.Role)?.Value;
+        }
+
+        Divisions = await DivisionService.GetAllDivisionsAsync();
+        ShowFilters = HasActiveFilters;
+        
+        DashboardState.OnDashboardUpdated += DashboardUpdated;
+        await LoadData(1);
+    }
+
+    private bool _disposed;
+
+    private async void DashboardUpdated()
+    {
+        if (_disposed) return;
+        try
+        {
+            await InvokeAsync(async () =>
+            {
+                if (_disposed) return;
+                await LoadData(CurrentPage);
+                StateHasChanged();
+            });
+        }
+        catch (Exception)
+        {
+            // Prevent circuit crash from background dashboard refresh
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        DashboardState.OnDashboardUpdated -= DashboardUpdated;
+    }
+
+    private bool IsLoading = false;
+
+    private async Task LoadData(int page)
+    {
+        if (IsLoading) return;
+        IsLoading = true;
+        try 
+        {
+            CurrentPage = page;
+        bool? isReturnedBool = FilterIsReturnedStr == "true" ? true : (FilterIsReturnedStr == "false" ? false : null);
+        
+        var result = await TransactionService.GetHistoryAsync(
+            CurrentUserId, UserRole, FilterType, StartDate, EndDate, CurrentPage, PageSize, FilterRequestType, isReturnedBool);
+        
+        Transactions = result.Transactions;
+        TotalItems = result.TotalItems;
+        TotalPages = result.TotalPages;
+
+        if (Transactions != null)
+        {
+            GroupedTransactions = Transactions
+                .GroupBy(t => t.type == "OUT" ? t.group_id : t.id.ToString())
+                .ToDictionary(g => g.Key, g => g.ToList());
+        }
+        ExpandedGroups.Clear();
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
+
+    private void ToggleGroup(string groupId)
+    {
+        if (ExpandedGroups.Contains(groupId))
+            ExpandedGroups.Remove(groupId);
+        else
+            ExpandedGroups.Add(groupId);
+    }
+
+    private async Task SetQuickFilter(string? type, string? requestType)
+    {
+        FilterType = type;
+        FilterRequestType = requestType;
+        await LoadData(1);
+    }
+    
+    private async Task ResetFilters()
+    {
+        FilterType = null;
+        FilterRequestType = null;
+        FilterIsReturnedStr = null;
+        StartDate = null;
+        EndDate = null;
+        await LoadData(1);
+    }
+
+    private async Task OnFilterTypeChanged()
+    {
+        if (FilterType != "OUT")
+        {
+            FilterRequestType = null;
+            FilterIsReturnedStr = null;
+        }
+        await Task.CompletedTask;
+    }
+
+    private async Task OnFilterRequestTypeChanged()
+    {
+        if (FilterRequestType != "BORROW")
+        {
+            FilterIsReturnedStr = null;
+        }
+        await Task.CompletedTask;
+    }
+
+
+
+}
+

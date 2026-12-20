@@ -1,0 +1,395 @@
+@page "/Reports"
+@using System.Text.Json
+@using UT_WMSDotnet.Models
+@using UT_WMSDotnet.ViewModels
+@using WMS_UnitedTracors_Blazor.Services
+@inject ReportService ReportService
+@inject DivisionService DivisionService
+@inject IJSRuntime JSRuntime
+@inject Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager Navigation
+@rendermode InteractiveServer
+
+<PageTitle>Sistem Inventaris - Laporan Stok</PageTitle>
+
+<LoadingOverlay IsVisible="IsSubmitting" Message="@LoadingMessage" SubMessage="Mohon tunggu sebentar..." />
+
+<div class="reports-hub-page">
+    <div class="reports-hub-container">
+        <div class="reports-hub-header">
+            <h1 class="hub-title">Laporan <span class="hub-accent">Stok</span></h1>
+            <div class="hub-date">@DateTime.Now.ToString("dddd, dd MMMM yyyy")</div>
+        </div>
+
+        <div class="filter-collapsible-box">
+            @* Collapsible Header *@
+            <div @onclick="ToggleFilters" 
+                 role="button"
+                 tabindex="0"
+                 class="filter-header-trigger @(ShowFilters ? "border-b border-[#e5e3dc]" : "")">
+                <div class="filter-trigger-left">
+                    <svg class="filter-trigger-icon" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 3c2.755 0 5.455.232 8.083.678.533.09.917.556.917 1.096v1.044a2.25 2.25 0 0 1-.659 1.591l-5.432 5.432a2.25 2.25 0 0 0-.659 1.591v2.927a2.25 2.25 0 0 1-1.244 2.013L9.75 21v-6.568a2.25 2.25 0 0 0-.659-1.591L3.659 7.409A2.25 2.25 0 0 1 3 5.818V4.774c0-.54.384-1.006.917-1.096A48.32 48.32 0 0 1 12 3Z"/>
+                    </svg>
+                    <span class="filter-trigger-title">Filter Laporan</span>
+                    @if (HasActiveFilters)
+                    {
+                        <span class="filter-active-pill">
+                            Aktif
+                        </span>
+                    }
+                </div>
+                <div>
+                    <svg class="filter-chevron @(!ShowFilters ? "collapsed" : "")" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5"/>
+                    </svg>
+                </div>
+            </div>
+
+            @* Collapsible Content *@
+            @if (ShowFilters)
+            {
+                <div class="filter-body">
+                    <div class="filter-inputs-area">
+                        <div class="filter-flex-row">
+                            <div class="filter-col-input">
+                                <label class="filter-label">Tanggal Mulai</label>
+                                <input type="date" @bind="StartDate" class="filter-input-control">
+                            </div>
+                            <div class="filter-col-input">
+                                <label class="filter-label">Tanggal Akhir</label>
+                                <input type="date" @bind="EndDate" class="filter-input-control">
+                            </div>
+                            <div style="min-width: 150px;">
+                                <label class="filter-label">Jenis</label>
+                                <select @bind="FilterType" class="filter-input-control">
+                                    <option value="">Semua Jenis</option>
+                                    <option value="IN">STOK MASUK</option>
+                                    <option value="OUT">STOK KELUAR</option>
+                                </select>
+                            </div>
+                            <div style="display: flex; gap: 0.5rem; justify-content: flex-end;">
+                                <button type="button" @onclick="ApplyFilter" class="btn-filter-submit">
+                                    Apply
+                                </button>
+                                <button type="button" @onclick="ResetFilter" class="btn-filter-reset">
+                                    Reset
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="filter-pdf-bar">
+                        <a href="/api/pdf/peminjaman?start=@StartDate.ToString("yyyy-MM-dd")&end=@EndDate.ToString("yyyy-MM-dd")" target="_blank" class="btn-hub-pdf">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                            PDF Peminjaman
+                        </a>
+                        <a href="/api/pdf/request?start=@StartDate.ToString("yyyy-MM-dd")&end=@EndDate.ToString("yyyy-MM-dd")" target="_blank" class="btn-hub-pdf">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                            PDF Request
+                        </a>
+                        <a href="/api/pdf/adjust?start=@StartDate.ToString("yyyy-MM-dd")&end=@EndDate.ToString("yyyy-MM-dd")" target="_blank" class="btn-hub-pdf">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                            PDF Adjust
+                        </a>
+                    </div>
+                </div>
+            }
+        </div>
+
+        @if (Summary != null && ExecSummary != null)
+        {
+            <div class="cards-3col-grid">
+                <!-- Peminjaman -->
+                <a href="/Reports/Peminjaman" class="summary-report-card">
+                    <div class="summary-card-top">
+                        <div class="summary-card-icon blue">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
+                        </div>
+                        <span class="summary-card-link-badge blue">Lihat Detail &rarr;</span>
+                    </div>
+                    <h3 class="summary-card-title">Peminjaman Barang</h3>
+                    <p class="summary-card-desc">Barang dipinjam <span class="font-semibold text-gray-700">(PINJAM)</span></p>
+                    <div class="summary-metrics-grid">
+                        <div>
+                            <div class="metric-num">@Summary["peminjaman"].Count</div>
+                            <div class="metric-lbl">Total Transaksi</div>
+                        </div>
+                        <div>
+                            <div class="metric-num">@Summary["peminjaman"].TotalQty</div>
+                            <div class="metric-lbl">Total Jumlah</div>
+                        </div>
+                        <div>
+                            <div class="metric-num emerald">@Summary["peminjaman"].Approved</div>
+                            <div class="metric-lbl">Disetujui</div>
+                        </div>
+                        <div>
+                            <div class="metric-num amber">@Summary["peminjaman"].Pending</div>
+                            <div class="metric-lbl">Menunggu</div>
+                        </div>
+                    </div>
+                </a>
+
+                <!-- Request Barang -->
+                <a href="/Reports/RequestBarang" class="summary-report-card">
+                    <div class="summary-card-top">
+                        <div class="summary-card-icon purple">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+                        </div>
+                        <span class="summary-card-link-badge purple">Lihat Detail &rarr;</span>
+                    </div>
+                    <h3 class="summary-card-title">Permintaan Barang</h3>
+                    <p class="summary-card-desc">Barang diminta <span class="font-semibold text-gray-700">(AMBIL)</span></p>
+                    <div class="summary-metrics-grid">
+                        <div>
+                            <div class="metric-num">@Summary["request_barang"].Count</div>
+                            <div class="metric-lbl">Total Transaksi</div>
+                        </div>
+                        <div>
+                            <div class="metric-num">@Summary["request_barang"].TotalQty</div>
+                            <div class="metric-lbl">Total Jumlah</div>
+                        </div>
+                        <div>
+                            <div class="metric-num emerald">@Summary["request_barang"].Approved</div>
+                            <div class="metric-lbl">Disetujui</div>
+                        </div>
+                        <div>
+                            <div class="metric-num amber">@Summary["request_barang"].Pending</div>
+                            <div class="metric-lbl">Menunggu</div>
+                        </div>
+                    </div>
+                </a>
+
+                <!-- Update Barang -->
+                <a href="/Reports/AdjustBarang" class="summary-report-card">
+                    <div class="summary-card-top">
+                        <div class="summary-card-icon green">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v3m0 0v3m0-3h3m-3 0H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        </div>
+                        <span class="summary-card-link-badge green">Lihat Detail &rarr;</span>
+                    </div>
+                    <h3 class="summary-card-title">Pembaruan Barang</h3>
+                    <p class="summary-card-desc">Stok masuk <span class="font-semibold text-gray-700">(STOK MASUK)</span></p>
+                    <div class="summary-metrics-grid">
+                        <div>
+                            <div class="metric-num">@Summary["adjust_barang"].Count</div>
+                            <div class="metric-lbl">Total Transaksi</div>
+                        </div>
+                        <div>
+                            <div class="metric-num">@Summary["adjust_barang"].TotalQty</div>
+                            <div class="metric-lbl">Total Jumlah</div>
+                        </div>
+                        <div>
+                            <div class="metric-num emerald">@Summary["adjust_barang"].Approved</div>
+                            <div class="metric-lbl">Disetujui</div>
+                        </div>
+                        <div>
+                            <div class="metric-num amber">@Summary["adjust_barang"].Pending</div>
+                            <div class="metric-lbl">Menunggu</div>
+                        </div>
+                    </div>
+                </a>
+            </div>
+
+            <!-- Executive Summary -->
+            <div class="exec-summary-grid">
+                <div style="display: flex; flex-direction: column; gap: 1rem;">
+                    <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem;">
+                        <div class="kpi-mini-card">
+                            <p class="kpi-title">Total Dipinjam</p>
+                            <p class="kpi-val">@ExecSummary.TotalBorrowed</p>
+                        </div>
+                        <div class="kpi-mini-card">
+                            <p class="kpi-title">Sudah Kembali</p>
+                            <p class="kpi-val">@ExecSummary.TotalReturned</p>
+                        </div>
+                        <div class="kpi-mini-card">
+                            <p class="kpi-title">Masih Dipinjam</p>
+                            <p class="kpi-val">@ExecSummary.MasihDipinjam</p>
+                        </div>
+                        <div class="kpi-mini-card">
+                            <p class="kpi-title">Barang Keluar</p>
+                            <p class="kpi-val">@ExecSummary.TotalItemsOut</p>
+                        </div>
+                    </div>
+                    <div class="kpi-mini-card">
+                        <p class="kpi-title">Menunggu Pengembalian</p>
+                        <p class="kpi-val">@ExecSummary.PendingReturns</p>
+                    </div>
+                </div>
+                <div class="chart-card" style="grid-column: span 3;">
+                    <p class="chart-title">Status Peminjaman</p>
+                    <div class="chart-wrapper flex items-center justify-center">
+                        <canvas id="chartExecutiveSummary"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Charts -->
+            <div class="charts-2col-grid">
+                <div class="chart-card">
+                    <p class="chart-title">Peminjaman Barang (12 Bulan)</p>
+                    <div class="chart-wrapper">
+                        <canvas id="chartPeminjaman"></canvas>
+                    </div>
+                </div>
+                <div class="chart-card">
+                    <p class="chart-title">Barang Keluar (12 Bulan)</p>
+                    <div class="chart-wrapper">
+                        <canvas id="chartBarangKeluar"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Recent Transactions -->
+            <div class="recent-card">
+                <div class="recent-header">
+                    <h3 class="recent-title">Transaksi Terbaru</h3>
+                    <a href="/Transactions/History" class="recent-view-all">Lihat Semua</a>
+                </div>
+                <div style="overflow-x: auto;">
+                    <table class="w-full text-left whitespace-nowrap" style="width: 100%; border-collapse: collapse;">
+                        <thead style="color: #6b7280; font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid #f3f4f6; background-color: #f9fafb;">
+                            <tr>
+                                <th style="padding: 0.75rem 1.5rem; font-weight: 600;">Tanggal</th>
+                                <th style="padding: 0.75rem 1rem; font-weight: 600;">Barang</th>
+                                <th style="padding: 0.75rem 1rem; font-weight: 600;">Jenis</th>
+                                <th style="padding: 0.75rem 1rem; font-weight: 600;">Jumlah</th>
+                                <th style="padding: 0.75rem 1rem; font-weight: 600;">Divisi</th>
+                                <th style="padding: 0.75rem 1rem; font-weight: 600;">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody style="divide-y: 1px solid #f3f4f6;">
+                            @if (ExecSummary.RecentTransactions != null && ExecSummary.RecentTransactions.Any())
+                            {
+                                @foreach (var item in ExecSummary.RecentTransactions)
+                                {
+                                    <tr style="border-bottom: 1px solid #f3f4f6;">
+                                        <td style="padding: 0.75rem 1.5rem; font-size: 0.875rem; color: #4b5563;">@item.created_at.ToString("dd/MM/yyyy HH:mm") WIB</td>
+                                        <td style="padding: 0.75rem 1rem;">
+                                            <div style="font-size: 0.875rem; font-weight: 600; color: #111827;">@(item.Product?.name)</div>
+                                            <code style="font-size: 0.75rem; color: #6b7280;">@(item.Product?.sku)</code>
+                                        </td>
+                                        <td style="padding: 0.75rem 1rem;">
+                                            @if (item.type == "IN")
+                                            {
+                                                <span class="inline-flex items-center px-2 py-0.5 border border-[#b8e8c0] rounded-md text-[0.65rem] font-bold bg-[#eef9f0] text-[#1a7a30]">STOK MASUK</span>
+                                            }
+                                            else if (item.request_type == "BORROW")
+                                            {
+                                                <span class="inline-flex items-center px-2 py-0.5 border border-[#bae6fd] rounded-md text-[0.65rem] font-bold bg-[#e0f2fe] text-[#1a6b8a]">PINJAM</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="inline-flex items-center px-2 py-0.5 border border-[#e5e3dc] rounded-md text-[0.65rem] font-bold bg-[#f5f4f0] text-[#8a8780]">AMBIL</span>
+                                            }
+                                        </td>
+                                        <td style="padding: 0.75rem 1rem; font-size: 0.875rem; font-weight: 700; color: #111827;">@item.quantity</td>
+                                        <td style="padding: 0.75rem 1rem; font-size: 0.875rem; color: #374151;">@(item.Division?.name ?? "-")</td>
+                                        <td style="padding: 0.75rem 1rem;">
+                                            @if (item.status != "APPROVED" && item.status != "COMPLETED" && item.status != "REJECTED")
+                                            {
+                                                <span class="inline-flex items-center px-2 py-0.5 border border-[#fde68a] rounded-md text-[0.65rem] font-bold bg-[#fef3c7] text-[#92400e]">MENUNGGU</span>
+                                            }
+                                            else if (item.status == "APPROVED" || item.status == "COMPLETED")
+                                            {
+                                                <span class="inline-flex items-center px-2 py-0.5 border border-[#b8e8c0] rounded-md text-[0.65rem] font-bold bg-[#eef9f0] text-[#1a7a30]">DISETUJUI</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="inline-flex items-center px-2 py-0.5 border border-[#f8c0c0] rounded-md text-[0.65rem] font-bold bg-[#fef0f0] text-[#d94040]">DITOLAK</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                            else
+                            {
+                                <tr>
+                                    <td colspan="6" style="padding: 2rem 1.5rem; text-align: center; color: #6b7280;">Belum ada transaksi</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private Dictionary<string, ReportSummaryDto>? Summary;
+    private ExecutiveSummaryDto? ExecSummary;
+
+    private bool ShowFilters = false;
+    private string? FilterType = "";
+
+    private bool HasActiveFilters => StartDate != DateTime.Now.AddMonths(-1).Date || EndDate != DateTime.Now.Date || !string.IsNullOrEmpty(FilterType);
+
+    private void ToggleFilters()
+    {
+        ShowFilters = !ShowFilters;
+    }
+
+    private DateTime StartDate = DateTime.Now.AddMonths(-1).Date;
+    private DateTime EndDate = DateTime.Now.Date;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (!authState.User.HasPermission(WMS_UnitedTracors_Blazor.Helpers.Permissions.ReportsView)
+            && !authState.User.HasPermission(WMS_UnitedTracors_Blazor.Helpers.Permissions.ProductsManage))
+        {
+            Navigation.NavigateTo("/");
+            return;
+        }
+        await LoadData();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (ExecSummary != null)
+        {
+            await JSRuntime.InvokeVoidAsync("renderReportCharts", new
+            {
+                labels = ExecSummary.ChartLabels,
+                peminjaman = ExecSummary.ChartPeminjaman,
+                barangKeluar = ExecSummary.ChartBarangKeluar,
+                totalBorrowed = ExecSummary.TotalBorrowed,
+                totalReturned = ExecSummary.TotalReturned,
+                masihDipinjam = ExecSummary.MasihDipinjam
+            });
+        }
+    }
+
+    private async Task ApplyFilter()
+    {
+        await LoadData();
+    }
+
+    private async Task ResetFilter()
+    {
+        StartDate = DateTime.Now.AddMonths(-1).Date;
+        EndDate = DateTime.Now.Date;
+        await LoadData();
+    }
+
+    private bool IsSubmitting = false;
+    private string LoadingMessage = "Memuat data laporan...";
+
+    private async Task LoadData()
+    {
+        IsSubmitting = true;
+        LoadingMessage = "Memuat data laporan...";
+        StateHasChanged();
+        try
+        {
+            Summary = await ReportService.GetSummaryAsync(StartDate, EndDate);
+            ExecSummary = await ReportService.GetExecutiveSummaryAsync(StartDate, EndDate);
+        }
+        finally
+        {
+            IsSubmitting = false;
+        }
+    }
+}
+

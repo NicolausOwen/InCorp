@@ -1,0 +1,834 @@
+@page "/Product"
+@using UT_WMSDotnet.Models
+@using WMS_UnitedTracors_Blazor.Services
+@inject ProductService ProductService
+@inject DashboardStateService DashboardState
+@inject CategoryService CategoryService
+@inject NavigationManager NavigationManager
+@inject AuthenticationStateProvider AuthStateProvider
+@inject IJSRuntime JSRuntime
+@rendermode InteractiveServer
+@implements IDisposable
+
+<PageTitle>Sistem Inventaris - Data Barang</PageTitle>
+
+<LoadingOverlay IsVisible="IsLoadingData" Message="@LoadingMessage" SubMessage="Mohon tunggu sebentar..." />
+<ProductDetailModal @ref="productDetailModal" />
+
+<header class="productlist-header">
+    <div class="productlist-container">
+        <div class="productlist-header-inner">
+            <div>
+                <h1 class="productlist-title">Data <span class="text-accent">Barang</span></h1>
+                <div class="productlist-subtitle">@DateTime.Now.ToString("dddd, dd MMMM yyyy")</div>
+            </div>
+            @if (IsAdmin)
+            {
+                <a href="/createproduct" class="productlist-btn-add">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>
+                    Tambah Barang
+                </a>
+            }
+        </div>
+    </div>
+</header>
+
+<div class="productlist-page">
+    <div class="productlist-container">
+        @if (!string.IsNullOrEmpty(SuccessMessage))
+        {
+            <div class="productlist-alert productlist-alert--success" role="alert">
+                <svg class="productlist-alert-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                @SuccessMessage
+            </div>
+        }
+        @if (!string.IsNullOrEmpty(ErrorMessage))
+        {
+            <div class="productlist-alert productlist-alert--danger" role="alert">
+                <svg class="productlist-alert-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                @ErrorMessage
+            </div>
+        }
+
+        @if (Categories != null && Categories.Any())
+        {
+            <div class="productlist-categories">
+                <button @onclick="() => FilterByCategory(null)"
+                        class="productlist-cat-btn @(!SelectedCategoryId.HasValue ? "productlist-cat-btn--active" : "")">
+                    Semua
+                </button>
+                @foreach (var cat in Categories)
+                {
+                    <button @onclick="() => FilterByCategory(cat.Id)"
+                            class="productlist-cat-btn @(SelectedCategoryId == cat.Id ? "productlist-cat-btn--active" : "")">
+                        @cat.Name
+                    </button>
+                }
+            </div>
+        }
+
+        <div class="productlist-card">
+            <div class="productlist-card-header">
+                <div>
+                    <h3 class="productlist-card-heading">Daftar Barang</h3>
+                    <p class="productlist-card-desc">Kelola data barang dan stok</p>
+                </div>
+                <div class="productlist-search-wrap">
+                    <input type="text" value="@SearchQuery" @oninput="OnSearchInput" placeholder="Cari nama barang atau SKU..." 
+                        class="productlist-search-input">
+                    <svg class="productlist-search-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                </div>
+            </div>
+
+            <!-- Desktop Table View -->
+            <div class="productlist-table-wrap">
+                <table class="productlist-table">
+                    <thead>
+                        <tr>
+                            <th class="productlist-th" @onclick='() => SortBy("name")'>
+                                <div class="productlist-th-inner">
+                                    <span>Barang</span>
+                                    <span class="productlist-sort-icon">@GetSortIcon("name")</span>
+                                </div>
+                            </th>
+                            <th class="productlist-th" @onclick='() => SortBy("sku")'>
+                                <div class="productlist-th-inner">
+                                    <span>SKU</span>
+                                    <span class="productlist-sort-icon">@GetSortIcon("sku")</span>
+                                </div>
+                            </th>
+                            <th class="productlist-th" @onclick='() => SortBy("category")'>
+                                <div class="productlist-th-inner">
+                                    <span>Kategori</span>
+                                    <span class="productlist-sort-icon">@GetSortIcon("category")</span>
+                                </div>
+                            </th>
+                            <th class="productlist-th" @onclick='() => SortBy("location")'>
+                                <div class="productlist-th-inner">
+                                    <span>Lokasi</span>
+                                    <span class="productlist-sort-icon">@GetSortIcon("location")</span>
+                                </div>
+                            </th>
+                            <th class="productlist-th" @onclick='() => SortBy("stock")'>
+                                <div class="productlist-th-inner">
+                                    <span>Stok</span>
+                                    <span class="productlist-sort-icon">@GetSortIcon("stock")</span>
+                                </div>
+                            </th>
+                            <th class="productlist-th" @onclick='() => SortBy("points")'>
+                                <div class="productlist-th-inner">
+                                    <span>Poin</span>
+                                    <span class="productlist-sort-icon">@GetSortIcon("points")</span>
+                                </div>
+                            </th>
+                            <th class="productlist-th" @onclick='() => SortBy("status")'>
+                                <div class="productlist-th-inner">
+                                    <span>Status</span>
+                                    <span class="productlist-sort-icon">@GetSortIcon("status")</span>
+                                </div>
+                            </th>
+                            <th class="productlist-th" @onclick='() => SortBy("updated")'>
+                                <div class="productlist-th-inner">
+                                    <span>Diperbarui</span>
+                                    <span class="productlist-sort-icon">@GetSortIcon("updated")</span>
+                                </div>
+                            </th>
+                            @if (IsSuperAdmin)
+                            {
+                                <th class="productlist-th productlist-th-center" @onclick='() => SortBy("hide")'>
+                                    <div class="productlist-th-inner">
+                                        <span>Hide</span>
+                                        <span class="productlist-sort-icon">@GetSortIcon("hide")</span>
+                                    </div>
+                                </th>
+                            }
+                            @if (IsAdmin)
+                            {
+                                <th class="productlist-th productlist-th-action">Aksi</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody class="productlist-tbody">
+                        @if (Products == null)
+                        {
+                            <tr>
+                                <td colspan="@(IsSuperAdmin ? 10 : (IsAdmin ? 9 : 8))" class="px-6 py-16 text-center">
+                                    <div class="animate-pulse flex flex-col items-center">
+                                        <div class="h-4 bg-gray-200 rounded w-1/4 mb-4"></div>
+                                        <div class="h-3 bg-gray-200 rounded w-1/3"></div>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                        else if (!Products.Any())
+                        {
+                            <tr>
+                                <td colspan="@(IsSuperAdmin ? 10 : (IsAdmin ? 9 : 8))" class="px-6 py-16 text-center">
+                                    <p class="text-sm text-gray-500">Barang tidak ditemukan.</p>
+                                    <p class="text-xs text-gray-400 mt-1">Tambahkan barang untuk memulai.</p>
+                                </td>
+                            </tr>
+                        }
+                        else
+                        {
+                            foreach (var product in Products)
+                            {
+                                <tr>
+                                    <td class="productlist-td">
+                                        <div class="productlist-prod-cell">
+                                            @{
+                                                var allImages = GetProductImages(product);
+                                                var firstImg = allImages.FirstOrDefault();
+                                            }
+                                            @if (!string.IsNullOrEmpty(firstImg))
+                                            {
+                                                <div class="shrink-0 cursor-pointer" @onclick="() => OpenImageModal(ImageHelper.Resolve(firstImg), product.name, allImages)">
+                                                    <img src="@ImageHelper.Resolve(firstImg)" alt="@product.name" class="productlist-img-thumb">
+                                                </div>
+                                            }
+                                            else
+                                            {
+                                                <div class="productlist-img-placeholder">
+                                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+                                                </div>
+                                            }
+                                            <div class="min-w-0">
+                                                <button type="button" @onclick="() => ShowProductDetail(product)" class="productlist-prod-name-btn" title="@product.name">
+                                                    @product.name
+                                                </button>
+                                                <div class="productlist-prod-unit">@(product.Unit?.name ?? "--")</div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td class="productlist-td">
+                                        <code class="productlist-sku-code">@(product.sku ?? "-")</code>
+                                    </td>
+                                    <td class="productlist-td">
+                                        @if (product.Category != null)
+                                        {
+                                            <span class="productlist-cat-badge">@product.Category.name</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-xs text-gray-400">--</span>
+                                        }
+                                    </td>
+                                    <td class="productlist-td">
+                                        @if (product.Location != null)
+                                        {
+                                            <div class="text-xs text-gray-900 font-medium truncate max-w-[110px]" title="@product.Location.name">@product.Location.name</div>
+                                        }
+                                        else
+                                        {
+                                            <div class="text-xs text-gray-400">--</div>
+                                        }
+                                        @if (!string.IsNullOrEmpty(product.position_image))
+                                        {
+                                            <div class="mt-1 flex items-center gap-1">
+                                                <div class="block w-7 h-7 rounded border border-gray-200 overflow-hidden shrink-0 cursor-pointer" @onclick='() => OpenImageModal(ImageHelper.Resolve(product.position_image), "Position View: " + (product.Location?.name ?? ""))'>
+                                                    <img src="@ImageHelper.Resolve(product.position_image)" alt="Position" class="w-full h-full object-cover">
+                                                </div>
+                                                <span class="text-[9px] text-gray-400">Posisi</span>
+                                            </div>
+                                        }
+                                    </td>
+                                    <td class="productlist-td">
+                                        <div class="text-xs font-bold @(product.current_stock > 0 ? "text-gray-900" : "text-[#d94040]")">@product.current_stock</div>
+                                        @if (product.initial_stock > 0)
+                                        {
+                                            <div class="text-[10px] text-gray-400">Awal: @product.initial_stock</div>
+                                        }
+                                    </td>
+                                    <td class="productlist-td">
+                                        <div class="productlist-pts-badge">
+                                            @product.value Poin
+                                        </div>
+                                    </td>
+                                    <td class="productlist-td">
+                                        @if (product.current_stock > 0)
+                                        {
+                                            <span class="productlist-stock-status productlist-stock-status--in">
+                                                <span class="productlist-stock-dot productlist-stock-dot--in"></span>
+                                                Tersedia
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="productlist-stock-status productlist-stock-status--out">
+                                                <span class="productlist-stock-dot productlist-stock-dot--out"></span>
+                                                Habis
+                                            </span>
+                                        }
+                                    </td>
+                                    <td class="productlist-td">
+                                        <div class="text-[11px] text-gray-600 font-medium">@product.updated_at.ToString("dd MMM yyyy")</div>
+                                        <div class="text-[9px] text-gray-400">@product.updated_at.ToString("HH:mm") WIB</div>
+                                    </td>
+                                    @if (IsSuperAdmin)
+                                    {
+                                        <td class="productlist-td productlist-td-center">
+                                            <div class="inline-flex items-center justify-center cursor-pointer" @onclick="() => ToggleVisibility(product)">
+                                                <input type="checkbox" checked="@(product.is_hidden == 1)" class="w-4 h-4 text-red-600 bg-gray-100 border-gray-300 rounded focus:ring-red-500 pointer-events-none" />
+                                            </div>
+                                        </td>
+                                    }
+                                    @if (IsAdmin)
+                                    {
+                                        <td class="productlist-td">
+                                            <div class="productlist-actions">
+                                                <a href="/editproduct/@product.id" class="productlist-btn-edit">
+                                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                                                    Ubah
+                                                </a>
+                                                <button @onclick="() => DeleteProduct(product.id)" class="productlist-btn-delete">
+                                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                                                    Hapus
+                                                </button>
+                                            </div>
+                                        </td>
+                                    }
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Mobile List View -->
+            <div class="productlist-mobile-list">
+                @if (Products == null)
+                {
+                    <div class="p-6 text-center text-gray-500">
+                        <div class="animate-spin rounded-full h-6 w-6 border-b-2 border-gray-950 mx-auto mb-2"></div>
+                        Memuat data barang...
+                    </div>
+                }
+                else if (!Products.Any())
+                {
+                    <div class="p-8 text-center text-gray-500">
+                        <p class="text-sm font-semibold">Barang tidak ditemukan.</p>
+                        <p class="text-xs text-gray-400 mt-1">Tambahkan barang untuk memulai.</p>
+                    </div>
+                }
+                else
+                {
+                    @foreach (var product in Products)
+                    {
+                        <div class="productlist-mobile-item">
+                            <div class="productlist-mobile-header">
+                                <div class="productlist-mobile-prod">
+                                    @{
+                                        var allImages = GetProductImages(product);
+                                        var firstImg = allImages.FirstOrDefault();
+                                    }
+                                    @if (!string.IsNullOrEmpty(firstImg))
+                                    {
+                                        <div class="shrink-0 cursor-pointer" @onclick="() => OpenImageModal(ImageHelper.Resolve(firstImg), product.name, allImages)">
+                                            <img src="@ImageHelper.Resolve(firstImg)" alt="@product.name" class="w-12 h-12 rounded-lg object-cover border border-gray-100">
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="productlist-img-placeholder">
+                                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+                                        </div>
+                                    }
+                                    <div class="min-w-0 text-left">
+                                        <h4 class="text-sm font-bold text-gray-900 truncate">@product.name</h4>
+                                        <span class="text-[11px] text-gray-500">Satuan: @(product.Unit?.name ?? "--")</span>
+                                    </div>
+                                </div>
+                                <div class="text-right shrink-0">
+                                    <span class="productlist-pts-badge">
+                                        @product.value Poin
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div class="productlist-mobile-grid">
+                                <div>
+                                    <span class="text-[10px] text-gray-400 font-semibold uppercase tracking-wider block mb-0.5">SKU</span>
+                                    <code class="productlist-sku-code">@(product.sku ?? "-")</code>
+                                </div>
+                                <div>
+                                    <span class="text-[10px] text-gray-400 font-semibold uppercase tracking-wider block mb-0.5">Kategori</span>
+                                    <span class="font-bold text-gray-700">@(product.Category?.name ?? "--")</span>
+                                </div>
+                                <div>
+                                    <span class="text-[10px] text-gray-400 font-semibold uppercase tracking-wider block mb-0.5">Lokasi</span>
+                                    <span class="font-bold text-gray-700">@(product.Location?.name ?? "--")</span>
+                                </div>
+                                <div>
+                                    <span class="text-[10px] text-gray-400 font-semibold uppercase tracking-wider block mb-0.5">Stok</span>
+                                    <span class="font-bold @(product.current_stock > 0 ? "text-[#1a7a30]" : "text-[#d94040]")">@product.current_stock</span>
+                                    @if (product.initial_stock > 0)
+                                    {
+                                        <span class="text-gray-400 text-[10px] ml-1">(Awal: @product.initial_stock)</span>
+                                    }
+                                </div>
+                            </div>
+
+                            <div class="productlist-mobile-footer">
+                                <div>
+                                    @if (product.current_stock > 0)
+                                    {
+                                        <span class="productlist-stock-status productlist-stock-status--in">
+                                            <span class="productlist-stock-dot productlist-stock-dot--in"></span>
+                                            Tersedia
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="productlist-stock-status productlist-stock-status--out">
+                                            <span class="productlist-stock-dot productlist-stock-dot--out"></span>
+                                            Habis
+                                        </span>
+                                    }
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    @if (IsSuperAdmin)
+                                    {
+                                        <label class="flex items-center gap-1.5 cursor-pointer" @onclick="() => ToggleVisibility(product)">
+                                            <input type="checkbox" checked="@(product.is_hidden == 1)" class="w-4 h-4 text-red-600 bg-gray-100 border-gray-300 rounded focus:ring-red-500 pointer-events-none" />
+                                            <span class="text-[10px] text-gray-500 font-bold uppercase">Hide</span>
+                                        </label>
+                                        <span class="w-px h-4 bg-gray-200 mx-1"></span>
+                                    }
+                                    @if (IsAdmin)
+                                    {
+                                        <a href="/editproduct/@product.id" class="productlist-btn-edit">
+                                            Ubah
+                                        </a>
+                                        <button @onclick="() => DeleteProduct(product.id)" class="productlist-btn-delete">
+                                            Hapus
+                                        </button>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    }
+                }
+            </div>
+            
+            @if (TotalPages > 1)
+            {
+                <div class="productlist-pagination">
+                    <span class="productlist-pagination-info">Halaman @CurrentPage dari @TotalPages</span>
+                    <div class="productlist-pagination-nav">
+                        <button disabled="@(CurrentPage == 1)" @onclick="() => LoadProducts(CurrentPage - 1)" class="productlist-pagination-btn">Sebelumnya</button>
+                        <button disabled="@(CurrentPage == TotalPages)" @onclick="() => LoadProducts(CurrentPage + 1)" class="productlist-pagination-btn">Berikutnya</button>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@if (ShowImageModal)
+{
+    <div class="productlist-modal-backdrop" @onclick="CloseImageModal">
+        <div class="productlist-modal-dialog" @onclick:stopPropagation>
+            <div class="productlist-modal-header">
+                <h3 class="productlist-modal-title">@ModalImageTitle</h3>
+                <button @onclick="CloseImageModal" class="productlist-modal-close">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <div class="productlist-modal-body">
+                <img src="@ModalImageUrl" alt="@ModalImageTitle" class="productlist-modal-img">
+                @if (ModalAdditionalImages.Count > 1)
+                {
+                    <div class="productlist-modal-thumbs">
+                        @foreach (var img in ModalAdditionalImages)
+                        {
+                            var resolvedImg = img.StartsWith("data:") ? img : ImageHelper.Resolve(img);
+                            <div class="productlist-modal-thumb-btn @(ModalImageUrl == resolvedImg ? "productlist-modal-thumb-btn--active" : "")"
+                                 @onclick="() => ModalImageUrl = resolvedImg">
+                                <img src="@resolvedImg" class="w-full h-full object-cover" />
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<Product>? Products;
+    private List<CategoryDto>? Categories;
+    
+    private int CurrentPage = 1;
+    private int PageSize = 10;
+    private int TotalPages = 1;
+    private int TotalItems = 0;
+    
+    private int? SelectedCategoryId;
+    private string? SearchQuery;
+    private string? SuccessMessage;
+    private string? ErrorMessage;
+    private bool IsAdmin = false;
+    private bool IsSuperAdmin = false;
+
+    private ProductDetailModal? productDetailModal;
+
+    private void ShowProductDetail(Product? product)
+    {
+        if (product != null && productDetailModal != null)
+        {
+            productDetailModal.Show(product);
+        }
+    }
+
+    private List<Product>? RawProducts;
+    private string? SortColumn = null;
+    private string SortDirection = "none"; // "asc", "desc", "none"
+
+    private void SortBy(string column)
+    {
+        if (SortColumn != column)
+        {
+            SortColumn = column;
+            SortDirection = "asc";
+        }
+        else
+        {
+            if (SortDirection == "asc")
+            {
+                SortDirection = "desc";
+            }
+            else if (SortDirection == "desc")
+            {
+                SortColumn = null;
+                SortDirection = "none";
+            }
+            else
+            {
+                SortDirection = "asc";
+            }
+        }
+        ApplySorting();
+    }
+
+    private string GetSortIcon(string column)
+    {
+        if (SortColumn != column || SortDirection == "none")
+            return "↕";
+        return SortDirection == "asc" ? "▲" : "▼";
+    }
+
+    private void ApplySorting()
+    {
+        if (RawProducts == null) return;
+
+        if (string.IsNullOrEmpty(SortColumn) || SortDirection == "none")
+        {
+            Products = new List<Product>(RawProducts);
+            return;
+        }
+
+        bool isAsc = SortDirection == "asc";
+
+        Products = SortColumn switch
+        {
+            "name" => isAsc ? RawProducts.OrderBy(p => p.name).ToList() : RawProducts.OrderByDescending(p => p.name).ToList(),
+            "sku" => isAsc ? RawProducts.OrderBy(p => p.sku).ToList() : RawProducts.OrderByDescending(p => p.sku).ToList(),
+            "category" => isAsc ? RawProducts.OrderBy(p => p.Category?.name ?? "").ToList() : RawProducts.OrderByDescending(p => p.Category?.name ?? "").ToList(),
+            "location" => isAsc ? RawProducts.OrderBy(p => p.Location?.name ?? "").ToList() : RawProducts.OrderByDescending(p => p.Location?.name ?? "").ToList(),
+            "stock" => isAsc ? RawProducts.OrderBy(p => p.current_stock).ToList() : RawProducts.OrderByDescending(p => p.current_stock).ToList(),
+            "points" => isAsc ? RawProducts.OrderBy(p => p.value).ToList() : RawProducts.OrderByDescending(p => p.value).ToList(),
+            "status" => isAsc ? RawProducts.OrderBy(p => p.current_stock > 0).ToList() : RawProducts.OrderByDescending(p => p.current_stock > 0).ToList(),
+            "updated" => isAsc ? RawProducts.OrderBy(p => p.updated_at).ToList() : RawProducts.OrderByDescending(p => p.updated_at).ToList(),
+            "hide" => isAsc ? RawProducts.OrderByDescending(p => p.is_hidden == 1).ToList() : RawProducts.OrderBy(p => p.is_hidden == 1).ToList(),
+            _ => new List<Product>(RawProducts)
+        };
+    }
+
+    private bool ShowImageModal = false;
+    private string? ModalImageUrl;
+    private string? ModalImageTitle;
+
+    private List<string> ModalAdditionalImages = new();
+
+    private void OpenImageModal(string imageUrl, string title, List<string>? additionalImages = null)
+    {
+        ModalImageUrl = imageUrl;
+        ModalImageTitle = title;
+        ModalAdditionalImages = additionalImages ?? new List<string>();
+        if (!ModalAdditionalImages.Contains(imageUrl) && !string.IsNullOrEmpty(imageUrl) && !imageUrl.StartsWith("data:"))
+        {
+            // Note: We avoid inserting data: URIs to the additional list to prevent huge base64 strings in loop, 
+            // but if it's a normal URL we ensure the main image is in the carousel.
+            ModalAdditionalImages.Insert(0, imageUrl);
+        }
+        ShowImageModal = true;
+    }
+
+    private void CloseImageModal()
+    {
+        ShowImageModal = false;
+        ModalImageUrl = null;
+        ModalImageTitle = null;
+        ModalAdditionalImages.Clear();
+    }
+
+    private Dictionary<string, string> _barcodeCache = new();
+    private Dictionary<int, List<string>> _productImagesCache = new();
+
+    private List<string> GetProductImages(Product product)
+    {
+        if (_productImagesCache.TryGetValue(product.id, out var cachedImages))
+        {
+            return cachedImages;
+        }
+
+        List<string> allImages = new List<string>();
+        if (!string.IsNullOrEmpty(product.images))
+        {
+            try
+            {
+                allImages = System.Text.Json.JsonSerializer.Deserialize<List<string>>(product.images) ?? new List<string>();
+            }
+            catch { }
+        }
+        
+        if (!allImages.Any() && !string.IsNullOrEmpty(product.image))
+        {
+            allImages.Add(product.image);
+        }
+
+        _productImagesCache[product.id] = allImages;
+        return allImages;
+    }
+
+    private string GetBarcodeImage(string? sku, string? type)
+    {
+        if (string.IsNullOrEmpty(sku)) return string.Empty;
+        
+        string cacheKey = $"{sku}_{type}";
+        if (_barcodeCache.TryGetValue(cacheKey, out var cachedImage))
+        {
+            return cachedImage;
+        }
+
+        try
+        {
+            var barcodeType = NetBarcode.Type.Code128;
+            if (type == "TYPE_CODE_39") barcodeType = NetBarcode.Type.Code39;
+            else if (type == "TYPE_EAN_13") barcodeType = NetBarcode.Type.EAN13;
+            
+            var barcode = new NetBarcode.Barcode(sku, barcodeType);
+            string base64Image = $"data:image/png;base64,{barcode.GetBase64Image()}";
+            _barcodeCache[cacheKey] = base64Image;
+            return base64Image;
+        }
+        catch
+        {
+            try 
+            {
+                var barcode = new NetBarcode.Barcode(sku, NetBarcode.Type.Code128);
+                string base64Image = $"data:image/png;base64,{barcode.GetBase64Image()}";
+                _barcodeCache[cacheKey] = base64Image;
+                return base64Image;
+            } 
+            catch 
+            {
+                return string.Empty;
+            }
+        }
+    }
+
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "success")]
+    public string? SuccessParam { get; set; }
+
+    private System.Timers.Timer? _searchTimer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _searchTimer = new System.Timers.Timer(400);
+        _searchTimer.Elapsed += async (s, e) =>
+        {
+            await InvokeAsync(async () =>
+            {
+                await LoadProducts(1);
+                StateHasChanged();
+            });
+        };
+        _searchTimer.AutoReset = false;
+
+        if (SuccessParam == "created")
+        {
+            SuccessMessage = "Produk berhasil ditambahkan.";
+            ClearSuccessMessageAfterDelay();
+        }
+        else if (SuccessParam == "updated")
+        {
+            SuccessMessage = "Perubahan produk berhasil disimpan.";
+            ClearSuccessMessageAfterDelay();
+        }
+
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        
+        IsAdmin = authState.User.HasPermission(WMS_UnitedTracors_Blazor.Helpers.Permissions.ProductsManage);
+        
+        var role = authState.User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value;
+        IsSuperAdmin = role == "superadmin" || string.Equals(role, "Super Admin", StringComparison.OrdinalIgnoreCase);
+
+        var catResult = await CategoryService.GetCategoriesAsync(1, 100);
+        Categories = catResult.Categories;
+        DashboardState.OnDashboardUpdated += DashboardUpdated;
+        await LoadProducts(1);
+    }
+
+    private bool _isFetching = false;
+    private bool _needsFetch = false;
+    private bool IsLoadingData = false;
+    private string LoadingMessage = "Memuat data produk...";
+
+    private async Task LoadProducts(int page)
+    {
+        CurrentPage = page;
+        _needsFetch = true;
+        
+        if (_isFetching) return;
+        _isFetching = true;
+        IsLoadingData = true;
+        LoadingMessage = "Memuat data produk...";
+        StateHasChanged();
+
+        try
+        {
+            while (_needsFetch)
+            {
+                _needsFetch = false;
+                var result = await ProductService.GetProductsAsync(SelectedCategoryId, SearchQuery, CurrentPage, PageSize, includeHidden: IsAdmin);
+                RawProducts = result.Products;
+                TotalItems = result.TotalItems;
+                TotalPages = result.TotalPages;
+                ApplySorting();
+            }
+        }
+        finally
+        {
+            _isFetching = false;
+            IsLoadingData = false;
+        }
+    }
+
+    private async Task FilterByCategory(int? categoryId)
+    {
+        SelectedCategoryId = categoryId;
+        await LoadProducts(1);
+    }
+
+    private void ClearSuccessMessageAfterDelay()
+    {
+        _ = Task.Delay(4000).ContinueWith(_ =>
+        {
+            SuccessMessage = null;
+            InvokeAsync(StateHasChanged);
+        });
+    }
+
+    private void OnSearchInput(ChangeEventArgs e)
+    {
+        SearchQuery = e.Value?.ToString() ?? "";
+        _searchTimer?.Stop();
+        _searchTimer?.Start();
+    }
+
+    private bool _disposed;
+
+    private async void DashboardUpdated()
+    {
+        if (_disposed) return;
+        try
+        {
+            await InvokeAsync(async () =>
+            {
+                if (_disposed) return;
+                await LoadProducts(CurrentPage);
+                StateHasChanged();
+            });
+        }
+        catch (Exception)
+        {
+            // Prevent circuit crash from background dashboard refresh
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _searchTimer?.Dispose();
+        DashboardState.OnDashboardUpdated -= DashboardUpdated;
+    }
+
+    private async Task DeleteProduct(int id)
+    {
+        bool confirmed = await JSRuntime.InvokeAsync<bool>("confirm", "Apakah Anda yakin ingin menghapus produk ini?");
+        if (confirmed)
+        {
+            ErrorMessage = null;
+            SuccessMessage = null;
+            IsLoadingData = true;
+            LoadingMessage = "Menghapus produk...";
+            StateHasChanged();
+            try
+            {
+                var success = await ProductService.DeleteProductAsync(id);
+                if (success)
+                {
+                    SuccessMessage = "Produk berhasil dihapus.";
+                    await LoadProducts(CurrentPage);
+                    _ = Task.Delay(3000).ContinueWith(_ =>
+                    {
+                        SuccessMessage = null;
+                        InvokeAsync(StateHasChanged);
+                    });
+                }
+                else
+                {
+                    ErrorMessage = "Gagal menghapus produk.";
+                }
+            }
+            finally
+            {
+                IsLoadingData = false;
+            }
+        }
+    }
+
+    private async Task ToggleVisibility(Product product)
+    {
+        bool newStatus = product.is_hidden == 0;
+        IsLoadingData = true;
+        LoadingMessage = "Mengubah visibilitas produk...";
+        StateHasChanged();
+        try
+        {
+            var success = await ProductService.ToggleProductVisibilityAsync(product.id, newStatus);
+            if (success)
+            {
+                product.is_hidden = newStatus ? 1 : 0;
+                StateHasChanged();
+            }
+            else
+            {
+                ErrorMessage = "Gagal mengubah visibilitas produk.";
+                _ = Task.Delay(3000).ContinueWith(_ =>
+                {
+                    ErrorMessage = null;
+                    InvokeAsync(StateHasChanged);
+                });
+            }
+        }
+        finally
+        {
+            IsLoadingData = false;
+        }
+    }
+}
+
+

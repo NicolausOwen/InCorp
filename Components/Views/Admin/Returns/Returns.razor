@@ -1,0 +1,593 @@
+@page "/Returns"
+@using Microsoft.AspNetCore.Components.Authorization
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Web
+@using UT_WMSDotnet.Models
+@using UT_WMSDotnet.ViewModels
+@using WMS_UnitedTracors_Blazor.Services
+@inject TransactionService TransactionService
+@inject ReturnService ReturnService
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider AuthStateProvider
+@inject DashboardStateService DashboardState
+@implements IDisposable
+@rendermode InteractiveServer
+
+<PageTitle>Sistem Inventaris - Pelacakan & Pengembalian</PageTitle>
+
+<LoadingOverlay IsVisible="IsLoadingData" Message="@LoadingMessage" SubMessage="Mohon tunggu sebentar..." />
+
+<div class="returns-container">
+    <h2 class="page-title">
+        Pengembalian Barang / Pelacakan
+    </h2>
+
+    @if (!string.IsNullOrEmpty(SuccessMessage))
+    {
+        <div class="alert-banner alert-success">
+            <svg style="width: 1.25rem; height: 1.25rem; flex-shrink: 0;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            <p>@SuccessMessage</p>
+        </div>
+    }
+    @if (!string.IsNullOrEmpty(ErrorMessage))
+    {
+        <div class="alert-banner alert-danger">
+            <svg style="width: 1.25rem; height: 1.25rem; flex-shrink: 0;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            <p>@ErrorMessage</p>
+        </div>
+    }
+
+    <div class="filters-card">
+        <div class="filters-row">
+            <div class="filter-group-search">
+                <label class="filter-label">Search Product</label>
+                <div class="search-wrapper">
+                    <input type="text" placeholder="Search..." @bind="SearchQuery" @bind:event="oninput" @onkeydown="HandleSearchKeyDown"
+                        class="filter-input">
+                    <svg class="search-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                </div>
+            </div>
+            <div class="filter-group-select">
+                <label class="filter-label">Return Status</label>
+                <select @bind="StatusFilter" class="filter-select">
+                    <option value="">All Types</option>
+                    <option value="pending">Borrowed (Pending Return)</option>
+                    <option value="returned">Borrowed (Returned)</option>
+                </select>
+            </div>
+            <div class="filter-actions">
+                <button type="button" @onclick="() => LoadData(1)" class="btn-apply">
+                    Apply
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="groups-stack">
+        @if (GroupedUsages == null || !GroupedUsages.Any())
+        {
+            <div class="empty-box">
+                <div class="empty-icon-circle">
+                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"/></svg>
+                </div>
+                <h3>Tidak ada data</h3>
+                <p>Belum ada barang yang sedang dipinjam atau perlu dikembalikan.</p>
+            </div>
+        }
+        else
+        {
+            @foreach (var group in GroupedUsages)
+            {
+                var groupId = group.Key;
+                var groupItems = group.Value;
+                var firstItem = groupItems.First();
+                 int totalItems = groupItems.Select(i => i.quantity ?? 0).Sum();
+                 int totalReturned = groupItems.Select(i => i.returned_quantity ?? 0).Sum();
+                bool allReturned = totalReturned >= totalItems;
+                bool isExpanded = ExpandedGroups.Contains(groupId);
+
+                <div class="group-card">
+                    <div @onclick="() => ToggleGroup(groupId)" class="group-header-row">
+                        <div class="group-header-left">
+                            <div class="group-avatar">
+                                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                            </div>
+                            <div class="group-info-text">
+                                <div class="group-title-line">
+                                    <h3 class="group-event-title">@(firstItem.event_name ?? "Peminjaman Barang")</h3>
+                                    <span class="badge-counter">@(groupItems.Count()) Items</span>
+                                    @if (allReturned) {
+                                        <span class="badge-state-done">Selesai</span>
+                                    } else {
+                                        <span class="badge-state-borrowed">Sedang Dipinjam</span>
+                                    }
+                                </div>
+                                <div class="group-meta-tags">
+                                    <div class="meta-item">
+                                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+                                        @(firstItem.applicant_name ?? firstItem.Requester?.name ?? "-")
+                                    </div>
+                                    <div class="meta-item">
+                                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                                        Pinjam: @(firstItem.created_at.ToString("dd MMM yyyy"))
+                                    </div>
+                                    @if (firstItem.expected_return_date.HasValue || firstItem.borrow_duration_days > 0) {
+                                    <div class="meta-item">
+                                        <svg style="color: var(--ut-gold, #e8a000);" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                        @if (firstItem.borrow_start_date.HasValue && firstItem.expected_return_date.HasValue) {
+                                            @:Masa Pinjam: @firstItem.borrow_start_date.Value.ToString("dd MMM yyyy") - @firstItem.expected_return_date.Value.ToString("dd MMM yyyy")
+                                        } else {
+                                            @:Durasi: @(firstItem.borrow_duration_days > 0 ? firstItem.borrow_duration_days.ToString() + " Hari" : "-")
+                                        }
+                                    </div>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+
+                        <div>
+                            <div class="group-toggle-icon @(isExpanded ? "is-expanded" : "")">
+                                <svg style="width: 1.25rem; height: 1.25rem;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                            </div>
+                        </div>
+                    </div>
+
+                    @if (isExpanded)
+                    {
+                        <div class="group-details-area">
+                            <!-- Desktop Items Table -->
+                            <div class="items-table-desktop">
+                                <table class="group-items-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Product</th>
+                                            <th>Qty Pinjam</th>
+                                            <th>Status Pengembalian</th>
+                                            <th style="text-align: right;">Aksi</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var usage in groupItems) {
+                                        <tr>
+                                            <td style="vertical-align: middle;">
+                                                <div style="font-size: 0.875rem; font-weight: 600; color: #1a1a1a;">@(usage.Product?.name ?? "-")</div>
+                                                <div style="margin-top: 0.125rem;">
+                                                    <code class="item-sku-code">@(usage.Product?.sku ?? "-")</code>
+                                                </div>
+                                            </td>
+                                            <td style="vertical-align: middle;">
+                                                 <span style="font-size: 0.875rem; font-weight: 700; color: #1a1a1a;">@(usage.quantity ?? 0)</span>
+                                                <span style="font-size: 0.75rem; color: #6b7280;">@(usage.Product?.Unit?.name ?? "unit")</span>
+                                            </td>
+                                            <td style="vertical-align: middle;">
+                                                @if (usage.returned_quantity >= usage.quantity) {
+                                                    <span class="badge-return-state state-returned">
+                                                        Sudah Kembali (@(usage.returned_quantity)/@(usage.quantity))@(string.IsNullOrEmpty(usage.return_status) ? "" : $" - {usage.return_status.ToUpper()}")
+                                                    </span>
+                                                } else if (usage.pending_return_quantity > 0 && usage.is_return_draft != 0) {
+                                                    <span class="badge-return-state state-draft">
+                                                        DRAFT (@(usage.pending_return_quantity) @(usage.Product?.Unit?.name ?? "unit"))@(string.IsNullOrEmpty(usage.return_status) ? "" : $" - {usage.return_status.ToUpper()}")
+                                                    </span>
+                                                } else if (usage.pending_return_quantity > 0 && usage.is_return_draft == 0) {
+                                                    <span class="badge-return-state state-waiting">
+                                                        Menunggu ACC (@(usage.pending_return_quantity))@(string.IsNullOrEmpty(usage.return_status) ? "" : $" - {usage.return_status.ToUpper()}")
+                                                    </span>
+                                                } else {
+                                                    <span class="badge-return-state state-pending">
+                                                        Belum Kembali (@(usage.returned_quantity)/@(usage.quantity))
+                                                    </span>
+                                                }
+                                            </td>
+                                            <td style="text-align: right; vertical-align: middle;">
+                                                 @{
+                                                     int remainingReturn = (usage.quantity ?? 0) - (usage.returned_quantity ?? 0) - (usage.pending_return_quantity ?? 0);
+                                                 }
+
+                                                @if (usage.is_return_draft != 0 && usage.pending_return_quantity > 0) {
+                                                    <div style="display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem;">
+                                                        <button type="button" @onclick="() => CancelDraft(usage.id)" class="btn-cancel-draft">
+                                                            <svg style="width: 0.75rem; height: 0.75rem;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                                                            Batal
+                                                        </button>
+                                                    </div>
+                                                } else if (remainingReturn > 0) {
+                                                    <button type="button" @onclick="() => OpenReturnModal(usage)" class="btn-open-return">
+                                                        <svg style="width: 0.875rem; height: 0.875rem;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/></svg>
+                                                        Return Item
+                                                    </button>
+                                                }
+                                            </td>
+                                        </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <!-- Mobile Items Card View -->
+                            <div class="items-list-mobile">
+                                @foreach (var usage in groupItems) {
+                                    <div class="mobile-item-row">
+                                        <div class="mobile-item-top">
+                                            <div>
+                                                <div style="font-size: 0.875rem; font-weight: 600; color: #1a1a1a;">@(usage.Product?.name ?? "-")</div>
+                                                <code class="item-sku-code">@(usage.Product?.sku ?? "-")</code>
+                                            </div>
+                                            <div style="text-align: right;">
+                                                 <span style="font-size: 0.875rem; font-weight: 700; color: #1a1a1a;">Qty: @(usage.quantity ?? 0)</span>
+                                                <span style="font-size: 0.75rem; color: #6b7280;">@(usage.Product?.Unit?.name ?? "unit")</span>
+                                            </div>
+                                        </div>
+                                        
+                                        <div class="mobile-item-bottom">
+                                            <div>
+                                                @if (usage.returned_quantity >= usage.quantity) {
+                                                    <span class="badge-return-state state-returned">
+                                                        Kembali (@(usage.returned_quantity)/@(usage.quantity))@(string.IsNullOrEmpty(usage.return_status) ? "" : $" - {usage.return_status.ToUpper()}")
+                                                    </span>
+                                                } else if (usage.pending_return_quantity > 0 && usage.is_return_draft != 0) {
+                                                    <span class="badge-return-state state-draft">
+                                                        DRAFT (@(usage.pending_return_quantity))@(string.IsNullOrEmpty(usage.return_status) ? "" : $" - {usage.return_status.ToUpper()}")
+                                                    </span>
+                                                } else if (usage.pending_return_quantity > 0 && usage.is_return_draft == 0) {
+                                                    <span class="badge-return-state state-waiting">
+                                                        Wait ACC (@(usage.pending_return_quantity))@(string.IsNullOrEmpty(usage.return_status) ? "" : $" - {usage.return_status.ToUpper()}")
+                                                    </span>
+                                                } else {
+                                                    <span class="badge-return-state state-pending">
+                                                        Dipinjam (@(usage.returned_quantity)/@(usage.quantity))
+                                                    </span>
+                                                }
+                                            </div>
+                                            <div>
+                                                 @{
+                                                     int remainingReturn = (usage.quantity ?? 0) - (usage.returned_quantity ?? 0) - (usage.pending_return_quantity ?? 0);
+                                                 }
+
+                                                @if (usage.is_return_draft != 0 && usage.pending_return_quantity > 0) {
+                                                    <button type="button" @onclick="() => CancelDraft(usage.id)" class="btn-cancel-draft">
+                                                        <svg style="width: 0.75rem; height: 0.75rem;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                                                        Batal
+                                                    </button>
+                                                } else if (remainingReturn > 0) {
+                                                    <button type="button" @onclick="() => OpenReturnModal(usage)" class="btn-open-return">
+                                                        <svg style="width: 0.875rem; height: 0.875rem;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/></svg>
+                                                        Return
+                                                    </button>
+                                                }
+                                            </div>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+
+                             @{
+                                 int totalDraft = groupItems.Where(i => i.is_return_draft != 0).Select(i => i.pending_return_quantity ?? 0).Sum();
+                                 int totalPendingAcc = groupItems.Where(i => i.is_return_draft == 0).Select(i => i.pending_return_quantity ?? 0).Sum();
+                                 bool allProcessed = (totalReturned + totalDraft + totalPendingAcc) >= totalItems;
+                             }
+
+                            @if (totalDraft > 0) {
+                                @if (allProcessed) {
+                                <div class="batch-banner banner-ready">
+                                    <div class="banner-message ready">
+                                        <svg style="width: 1rem; height: 1rem;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                                        <span>@(groupItems.Count(i => i.is_return_draft != 0 && i.pending_return_quantity > 0)) item siap diajukan pengembalian</span>
+                                    </div>
+                                    <button type="button" @onclick="() => SubmitBatch(firstItem.group_id)" class="btn-batch-submit">
+                                        <svg style="width: 1rem; height: 1rem;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                                        Ajukan Pengembalian
+                                    </button>
+                                </div>
+                                } else {
+                                <div class="batch-banner banner-warning">
+                                    <div class="banner-message warning">
+                                        <svg style="width: 1rem; height: 1rem;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                                        <span>Harap isi form pengembalian (kondisi & foto) untuk SEMUA barang di event ini sebelum dapat mengajukan.</span>
+                                    </div>
+                                </div>
+                                }
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        }
+    </div>
+
+    @if (TotalPages > 1)
+    {
+        <div class="pagination-card">
+            <span class="pagination-label">Halaman @CurrentPage dari @TotalPages</span>
+            <div class="pagination-buttons">
+                <button disabled="@(CurrentPage == 1)" @onclick="() => LoadData(CurrentPage - 1)" class="btn-nav-page">Previous</button>
+                <button disabled="@(CurrentPage == TotalPages)" @onclick="() => LoadData(CurrentPage + 1)" class="btn-nav-page">Next</button>
+            </div>
+        </div>
+    }
+</div>
+
+@if (ShowReturnModal && SelectedTransaction != null)
+{
+    <div class="modal-overlay">
+        <div class="modal-backdrop-blur" @onclick="CloseReturnModal"></div>
+        <div class="modal-dialog-box">
+            <div class="modal-head-row">
+                <h3 class="modal-head-title">Pengembalian Barang</h3>
+                <button type="button" @onclick="CloseReturnModal" class="btn-close-x">&times;</button>
+            </div>
+            <div class="modal-body-scroll">
+                <p style="font-size: 0.875rem; color: #4b5563; margin: 0 0 1rem 0;">Mengembalikan <strong style="color: #111827;">@(SelectedTransaction.Product?.name)</strong>.</p>
+                <div class="condition-inputs-grid">
+                    <div>
+                        <label class="field-label">Kondisi Baik</label>
+                        <input type="number" @bind="ReturnModel.qty_baik" @bind:event="oninput" min="0" max="@(((SelectedTransaction.quantity ?? 0) - (SelectedTransaction.returned_quantity ?? 0)) - ReturnModel.qty_rusak - ReturnModel.qty_hilang)" class="field-input" />
+                    </div>
+                    <div>
+                        <label class="field-label">Kondisi Rusak</label>
+                        <input type="number" @bind="ReturnModel.qty_rusak" @bind:event="oninput" min="0" max="@(((SelectedTransaction.quantity ?? 0) - (SelectedTransaction.returned_quantity ?? 0)) - ReturnModel.qty_baik - ReturnModel.qty_hilang)" class="field-input" />
+                    </div>
+                    <div>
+                        <label class="field-label">Kondisi Hilang</label>
+                        <input type="number" @bind="ReturnModel.qty_hilang" @bind:event="oninput" min="0" max="@(((SelectedTransaction.quantity ?? 0) - (SelectedTransaction.returned_quantity ?? 0)) - ReturnModel.qty_baik - ReturnModel.qty_rusak)" class="field-input" />
+                    </div>
+                </div>
+                
+                @if (ReturnModel.qty_rusak > 0)
+                {
+                    <div style="margin-bottom: 1rem;">
+                        <label class="field-label">Alasan Rusak</label>
+                        <textarea @bind="ReturnModel.reason_rusak" rows="2" class="field-textarea"></textarea>
+                    </div>
+                }
+                
+                @if (ReturnModel.qty_hilang > 0)
+                {
+                    <div style="margin-bottom: 1rem;">
+                        <label class="field-label">Alasan Hilang</label>
+                        <textarea @bind="ReturnModel.reason_hilang" rows="2" class="field-textarea"></textarea>
+                    </div>
+                }
+
+                <div style="margin-bottom: 1rem;">
+                    <label class="field-label">Foto Bukti Pengembalian *</label>
+                    <InputFile OnChange="HandleFileSelected" class="field-input" />
+                </div>
+                
+            </div>
+            <div class="modal-foot-row">
+                <button type="button" @onclick="SaveReturn" disabled="@IsSaving" class="btn-save-draft">
+                    @(IsSaving ? "Menyimpan..." : "Simpan Draft")
+                </button>
+                <button type="button" @onclick="CloseReturnModal" class="btn-cancel-modal">
+                    Batal
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private Dictionary<string, List<Transaction>> GroupedUsages = new();
+    private HashSet<string> ExpandedGroups = new();
+    
+    private int CurrentPage = 1;
+    private int TotalPages = 1;
+
+    private int CurrentUserId = 0;
+    private string? UserRole;
+
+    private bool ShowReturnModal = false;
+    private bool IsSaving = false;
+    private string? ErrorMessage;
+    private string? SuccessMessage;
+    
+    private Transaction? SelectedTransaction;
+    private ReturnItemViewModel ReturnModel = new();
+
+    private string SearchQuery = "";
+    private string StatusFilter = "";
+    private IBrowserFile? selectedReturnPhoto;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+
+        if (user.Identity != null && user.Identity.IsAuthenticated)
+        {
+            if (int.TryParse(user.FindFirst(ClaimTypes.NameIdentifier)?.Value, out int id))
+                CurrentUserId = id;
+            UserRole = user.FindFirst(ClaimTypes.Role)?.Value;
+        }
+
+        DashboardState.OnDashboardUpdated += DashboardUpdated;
+        await LoadData(1);
+    }
+
+    private bool _disposed;
+
+    private async void DashboardUpdated()
+    {
+        if (_disposed) return;
+        try
+        {
+            await InvokeAsync(async () =>
+            {
+                if (_disposed) return;
+                await LoadData(CurrentPage);
+                StateHasChanged();
+            });
+        }
+        catch (Exception)
+        {
+            // Prevent circuit crash from background dashboard refresh
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        DashboardState.OnDashboardUpdated -= DashboardUpdated;
+    }
+
+    private void HandleFileSelected(InputFileChangeEventArgs e)
+    {
+        selectedReturnPhoto = e.File;
+    }
+
+    private bool IsLoadingData = false;
+    private string LoadingMessage = "Memuat data pengembalian...";
+
+    private async Task LoadData(int page)
+    {
+        IsLoadingData = true;
+        LoadingMessage = "Memuat data pengembalian...";
+        StateHasChanged();
+        try
+        {
+            var result = await TransactionService.GetHistoryAsync(CurrentUserId, UserRole, "OUT", null, null, 1, 1000);
+            
+            var filtered = result.Transactions.Where(t => t.request_type == "BORROW" && t.status == "APPROVED").ToList();
+            
+            if (!string.IsNullOrWhiteSpace(SearchQuery))
+            {
+                filtered = filtered.Where(t => t.Product != null && 
+                    (t.Product.name.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase) || 
+                     t.Product.sku.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase))).ToList();
+            }
+            
+            if (StatusFilter == "pending")
+            {
+                filtered = filtered.Where(t => t.quantity > t.returned_quantity).ToList();
+            }
+            else if (StatusFilter == "returned")
+            {
+                filtered = filtered.Where(t => t.returned_quantity >= t.quantity).ToList();
+            }
+            
+            int pageSize = 20;
+            int totalItems = filtered.Count;
+            TotalPages = (int)Math.Ceiling(totalItems / (double)pageSize);
+            if (TotalPages < 1) TotalPages = 1;
+            
+            CurrentPage = Math.Min(page, TotalPages);
+            if (CurrentPage < 1) CurrentPage = 1;
+            
+            var paginatedTransactions = filtered
+                .Skip((CurrentPage - 1) * pageSize)
+                .Take(pageSize)
+                .ToList();
+                
+            GroupedUsages = paginatedTransactions
+                .GroupBy(t => t.group_id)
+                .ToDictionary(g => g.Key, g => g.ToList());
+        }
+        finally
+        {
+            IsLoadingData = false;
+        }
+    }
+
+    private void ToggleGroup(string groupId)
+    {
+        if (ExpandedGroups.Contains(groupId))
+        {
+            ExpandedGroups.Remove(groupId);
+        }
+        else
+        {
+            ExpandedGroups.Add(groupId);
+        }
+    }
+
+    private void OpenReturnModal(Transaction t)
+    {
+        SelectedTransaction = t;
+        int remaining = (t.quantity ?? 0) - (t.returned_quantity ?? 0) - (t.pending_return_quantity ?? 0);
+        ReturnModel = new ReturnItemViewModel
+        {
+            transaction_id = t.id
+        };
+        selectedReturnPhoto = null;
+        ShowReturnModal = true;
+        ErrorMessage = null;
+        SuccessMessage = null;
+    }
+
+    private void CloseReturnModal()
+    {
+        ShowReturnModal = false;
+        SelectedTransaction = null;
+        selectedReturnPhoto = null;
+    }
+
+    private async Task SaveReturn()
+    {
+        IsSaving = true;
+        ErrorMessage = null;
+        SuccessMessage = null;
+
+        if (selectedReturnPhoto != null)
+        {
+            var ms = new System.IO.MemoryStream();
+            await selectedReturnPhoto.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024).CopyToAsync(ms);
+            ms.Position = 0;
+            ReturnModel.return_photo = new Microsoft.AspNetCore.Http.FormFile(ms, 0, selectedReturnPhoto.Size, "return_photo", selectedReturnPhoto.Name)
+            {
+                Headers = new Microsoft.AspNetCore.Http.HeaderDictionary(),
+                ContentType = selectedReturnPhoto.ContentType
+            };
+        }
+
+        var err = await ReturnService.ReturnItemAsync(ReturnModel, asDraft: true);
+        if (err != null)
+        {
+            ErrorMessage = err;
+        }
+        else
+        {
+            SuccessMessage = "Draft pengembalian berhasil disimpan.";
+            CloseReturnModal();
+            await LoadData(CurrentPage);
+        }
+
+        IsSaving = false;
+    }
+
+    private async Task CancelDraft(int id)
+    {
+        ErrorMessage = null;
+        SuccessMessage = null;
+        
+        var err = await ReturnService.CancelReturnDraftAsync(id);
+        if (err != null) ErrorMessage = err;
+        else
+        {
+            SuccessMessage = "Draft dibatalkan.";
+            await LoadData(CurrentPage);
+        }
+    }
+
+    private async Task HandleSearchKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await LoadData(1);
+        }
+    }
+
+    private async Task SubmitBatch(string groupId)
+    {
+        ErrorMessage = null;
+        SuccessMessage = null;
+        
+        var err = await ReturnService.SubmitReturnBatchAsync(groupId);
+        if (err != null) ErrorMessage = err;
+        else
+        {
+            SuccessMessage = "Draft berhasil diajukan untuk disetujui.";
+            await LoadData(CurrentPage);
+        }
+    }
+}
+

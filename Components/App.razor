@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <base href="/" />
+    
+    <link rel="icon" type="image/png" href="img/corpu_logo.png" />
+
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.bunny.net">
+    <link href="https://fonts.bunny.net/css?family=figtree:400,500,600&display=swap" rel="stylesheet" />
+
+    <!-- App Styles -->
+    <link rel="stylesheet" href="css/global.css" />
+    <link rel="stylesheet" href="css/layout.css" />
+    <link rel="stylesheet" href="@Assets["app.css"]" />
+    <link rel="stylesheet" href="@Assets["WMS-UnitedTracors-Blazor.styles.css"]" />
+
+    <!-- Dependencies -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://unpkg.com/@@zxing/library@0.21.3"></script>
+    <script src="js/scanner.js"></script>
+    <script src="js/dashboard.js"></script>
+
+    <ImportMap />
+    <HeadOutlet @rendermode="InteractiveServer" />
+</head>
+
+<body class="font-sans antialiased">
+    <Routes @rendermode="InteractiveServer" />
+    <ReconnectModal />
+    <script src="@Assets["_framework/blazor.web.js"]"></script>
+    
+    <!-- Global Image Modal -->
+    <div id="globalImageModal" class="fixed inset-0 z-[500] hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 opacity-0 transition-opacity duration-300">
+        <div class="relative max-w-4xl w-full flex justify-center">
+            <button type="button" onclick="closeImageModal()" class="absolute -top-10 right-0 text-white hover:text-gray-300 bg-gray-800 rounded-full p-2 transition">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+            <img id="globalModalImage" src="" alt="Enlarged Image" class="max-h-[85vh] rounded-lg shadow-2xl object-contain bg-black">
+        </div>
+    </div>
+
+    <script>
+        // --- Image Modal Script ---
+        const imageModal = document.getElementById('globalImageModal');
+        const modalImg = document.getElementById('globalModalImage');
+
+        window.openImageModal = function(src) {
+            modalImg.src = src;
+            imageModal.classList.remove('hidden');
+            // Trigger reflow
+            void imageModal.offsetWidth;
+            imageModal.classList.remove('opacity-0');
+        };
+
+        window.closeImageModal = function() {
+            imageModal.classList.add('opacity-0');
+            setTimeout(() => {
+                imageModal.classList.add('hidden');
+                modalImg.src = '';
+            }, 300);
+        };
+
+        // Close on background click
+        imageModal.addEventListener('click', (e) => {
+            if(e.target == imageModal) {
+                closeImageModal();
+            }
+        });
+
+        // Close on escape key
+        document.addEventListener('keydown', (e) => {
+            if(e.key == 'Escape' && !imageModal.classList.contains('hidden')) {
+                closeImageModal();
+            }
+        });
+
+        // Attach to any element with data-image-popup.
+        // Use CAPTURE phase + stopPropagation so this runs BEFORE Blazor's
+        // enhanced-navigation click handler (otherwise the <a href> redirects
+        // to the literal image URL instead of opening the popup).
+        document.addEventListener('click', (e) => {
+            const trigger = e.target.closest('[data-image-popup]');
+            if (trigger) {
+                const attrVal = trigger.getAttribute('data-image-popup');
+                const hrefVal = trigger.getAttribute('href');
+                const srcVal = trigger.src;
+                let targetUrl = (attrVal && attrVal !== 'true' && attrVal.length > 0) ? attrVal : (hrefVal || srcVal);
+                if (!targetUrl && trigger.tagName === 'DIV') {
+                    const imgInside = trigger.querySelector('img');
+                    if (imgInside) targetUrl = imgInside.src;
+                }
+                if (targetUrl && targetUrl !== '#' && targetUrl !== 'javascript:void(0);' && targetUrl !== 'true') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    openImageModal(targetUrl);
+                }
+            }
+        }, true);
+
+        // ── Desktop sidebar ──────────────────────────────────
+        window.utToggleSidebar = function() {
+            const collapsed = document.body.classList.toggle('ut-collapsed');
+            localStorage.setItem('ut-sidebar-collapsed', collapsed ? '1' : '0');
+        };
+
+        // ── Mobile drawer ───────────────────────────────────────────
+        window.utToggleDrawer = function() {
+            const drawer    = document.getElementById('utDrawer');
+            const btn       = document.getElementById('utMenuBtn');
+            const iconMenu  = document.getElementById('utIconMenu');
+            const iconClose = document.getElementById('utIconClose');
+            const isOpen    = drawer.classList.toggle('open');
+
+            if (btn) btn.classList.toggle('is-open', isOpen);
+            if (iconMenu) iconMenu.style.display  = isOpen ? 'none'  : 'block';
+            if (iconClose) iconClose.style.display = isOpen ? 'block' : 'none';
+            document.body.style.overflow = isOpen ? "hidden" : "";
+        };
+
+        // ── Close Mobile drawer ──────────────────────────────────────
+        window.utCloseDrawer = function() {
+            const drawer    = document.getElementById('utDrawer');
+            const btn       = document.getElementById('utMenuBtn');
+            const iconMenu  = document.getElementById('utIconMenu');
+            const iconClose = document.getElementById('utIconClose');
+
+            if (drawer) drawer.classList.remove('open');
+            if (btn) btn.classList.remove('is-open');
+            if (iconMenu) iconMenu.style.display  = 'block';
+            if (iconClose) iconClose.style.display = 'none';
+            document.body.style.overflow = '';
+        };
+
+        window.utCloseOnOverlay = function(e) {
+            if (e.target == document.getElementById('utDrawer')) {
+                utCloseDrawer();
+            }
+        };
+
+        // ── Restore state ───────────────────────────────────────────
+        document.addEventListener('DOMContentLoaded', function () {
+            if (localStorage.getItem('ut-sidebar-collapsed') == '1') {
+                document.body.classList.add('ut-collapsed');
+            }
+
+            // Auto-close mobile drawer when any link inside it is clicked
+            document.addEventListener('click', function(e) {
+                if (e.target.closest('#utDrawer a')) {
+                    utCloseDrawer();
+                }
+            });
+        });
+
+        // ── ESC closes drawer ───────────────────────────────────────
+        document.addEventListener('keydown', function (e) {
+            if (e.key == 'Escape') utCloseDrawer();
+        });
+
+        // ── Scroll Active Step Into View ────────────────────────────
+        window.scrollActiveStepIntoView = function() {
+            setTimeout(() => {
+                const activeSteps = document.querySelectorAll('.step-active, .step-warning');
+                activeSteps.forEach(el => {
+                    const container = el.closest('.stepper-container') || el.closest('.overflow-x-auto') || el.closest('.overflow-x-hidden');
+                    if (container) {
+                        const containerRect = container.getBoundingClientRect();
+                        const elRect = el.getBoundingClientRect();
+                        const elWidth = elRect.width;
+                        const containerWidth = containerRect.width;
+                        const relativeLeft = elRect.left - containerRect.left + container.scrollLeft;
+                        
+                        container.scrollTo({
+                            left: relativeLeft - (containerWidth / 2) + (elWidth / 2),
+                            behavior: 'smooth'
+                        });
+                    }
+                });
+            }, 300);
+        };
+    </script>
+</body>
+</html>

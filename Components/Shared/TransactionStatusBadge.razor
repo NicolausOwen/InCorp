@@ -1,0 +1,19 @@
+@using UT_WMSDotnet.Models
+
+@{
+    var badge = TransactionPresentation.GetBadge(Item, GroupItems);
+}
+<span class="inline-flex items-center px-1.5 py-0.5 border rounded text-[9px] font-bold @badge.CssClass">@badge.Text</span>
+@if (!string.IsNullOrEmpty(badge.Actor))
+{
+    <div class="text-[10px] font-semibold text-[#b45309] mt-1">Oleh @badge.Actor</div>
+}
+@if (!string.IsNullOrEmpty(badge.Reason))
+{
+    <div class="text-[10px] text-[#d94040] mt-1 italic font-semibold">"@badge.Reason"</div>
+}
+
+@code {
+    [Parameter, EditorRequired] public Transaction Item { get; set; } = default!;
+    [Parameter, EditorRequired] public IReadOnlyList<Transaction> GroupItems { get; set; } = Array.Empty<Transaction>();
+}

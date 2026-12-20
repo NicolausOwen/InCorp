@@ -1,0 +1,584 @@
+@page "/Catalog/Borrow"
+@using Microsoft.AspNetCore.Components.Authorization
+@using System.Security.Claims
+@using UT_WMSDotnet.Models
+@using WMS_UnitedTracors_Blazor.Services
+@implements IDisposable
+@inject ProductService ProductService
+@inject DashboardStateService DashboardState
+@inject CartService CartService
+@inject TransactionService TransactionService
+@inject AuthenticationStateProvider AuthStateProvider
+@inject IJSRuntime JSRuntime
+@rendermode InteractiveServer
+
+<PageTitle>Sistem Inventaris - Daftar Barang Pinjam</PageTitle>
+
+<LoadingOverlay IsVisible="IsLoadingData" Message="Memuat Daftar Barang..." SubMessage="Mohon tunggu sebentar..." />
+
+<div class="catalog-container">
+
+    <div class="catalog-header">
+        <h1 class="catalog-title">Daftar Barang Pinjam</h1>
+        <p class="catalog-subtitle">Barang yang dapat dipinjam dan dikembalikan</p>
+    </div>
+
+    <div class="catalog-toolbar">
+        <div class="category-pill-list">
+            <button @onclick="() => FilterByCategory(null)"
+                    class="category-pill @(!SelectedCategoryId.HasValue ? "category-pill--active" : "")">
+                Semua
+            </button>
+            @if (Categories != null && Categories.Any())
+            {
+                @foreach (var cat in Categories)
+                {
+                    <button @onclick="() => FilterByCategory(cat.id)"
+                            class="category-pill @(SelectedCategoryId == cat.id ? "category-pill--active" : "")">
+                        @cat.name
+                    </button>
+                }
+            }
+        </div>
+        <div class="catalog-search-wrapper">
+            <!-- Header Cart Button (Desktop Only) -->
+            <button type="button" @onclick="CartService.ShowCart" class="catalog-cart-btn" title="Daftar Pengajuan" aria-label="Buka Daftar Pengajuan">
+                <svg style="width: 20px; height: 20px;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/>
+                </svg>
+                @if (CartService.Items != null && CartService.Items.Any())
+                {
+                    <span class="catalog-cart-badge">
+                        @CartService.Items.Sum(i => i.Quantity)
+                    </span>
+                }
+            </button>
+            <div class="catalog-search-input-box">
+                <input type="text" value="@SearchQuery" @oninput="OnSearchInput" placeholder="Cari nama barang..."
+                       class="catalog-search-input" />
+                <svg class="catalog-search-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
+            </div>
+        </div>
+    </div>
+
+    <div class="ut-card" style="padding: 0; overflow: hidden;">
+
+        @if (Products == null)
+        {
+            <div style="padding: 64px 24px; text-align: center; color: var(--ut-muted);">Loading...</div>
+        }
+        else if (!Products.Any())
+        {
+            <div style="padding: 64px 24px; text-align: center;">
+                <p style="font-size: var(--font-size-sm); color: var(--ut-muted); margin: 0;">Tidak ada barang pinjaman yang ditemukan.</p>
+            </div>
+        }
+        else
+        {
+            <div class="product-grid">
+                @foreach (var product in Products)
+                {
+                    <div @onclick="() => OpenProductModal(product)" class="product-card">
+                        <div class="product-image-container">
+                            <img src="@GetProductImage(product)" alt="@product.name"
+                                 class="product-image"
+                                 onerror="this.onerror=null;this.src='https://placehold.co/600x400?text=No+Picture';">
+                            @if (product.current_stock <= 0)
+                            {
+                                <span class="product-badge-soldout">Habis</span>
+                            }
+                        </div>
+                        <div class="product-content">
+                            <div style="display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-bottom: 6px;">
+                                <span class="product-category">
+                                    @(product.Category?.name ?? "--")
+                                </span>
+                                <code style="font-size: 0.6rem; color: var(--zinc-600); background: #f0ede5; padding: 2px 6px; border-radius: 4px;">@product.sku</code>
+                            </div>
+                            <h4 class="product-name" title="@product.name">
+                                @product.name
+                            </h4>
+                            <div class="product-footer">
+                                <span></span>
+                                <span class="product-stock-pill" style="@(product.current_stock <= 0 ? "color: var(--ut-danger);" : "color: var(--ut-success);")">
+                                    @product.current_stock <span style="font-size: 0.65rem; color: var(--ut-muted); font-weight: 500;">@(product.Unit?.name ?? "unit")</span>
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+
+            @if (TotalPages > 1)
+            {
+                <div class="ut-pagination">
+                    <div class="ut-pagination-info">
+                        Menampilkan <strong>@((CurrentPage - 1) * PageSize + 1)</strong> - <strong>@(Math.Min(CurrentPage * PageSize, TotalItems))</strong> dari <strong>@TotalItems</strong> barang
+                    </div>
+                    <div class="ut-pagination-nav">
+                        <button type="button" @onclick="() => LoadProducts(1)" disabled="@(CurrentPage == 1)" title="Halaman Pertama"
+                                class="ut-pagination-btn">
+                            <svg style="width: 16px; height: 16px;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 19l-7-7 7-7m8 14l-7-7 7-7" />
+                            </svg>
+                        </button>
+                        <button type="button" @onclick="() => LoadProducts(CurrentPage - 1)" disabled="@(CurrentPage == 1)" title="Halaman Sebelumnya"
+                                class="ut-pagination-btn">
+                            <svg style="width: 16px; height: 16px;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+                            </svg>
+                        </button>
+                        @foreach (var pageNum in GetPageNumbers())
+                        {
+                            if (pageNum.HasValue)
+                            {
+                                int p = pageNum.Value;
+                                <button type="button" @onclick="() => LoadProducts(p)"
+                                        class="ut-pagination-btn @(CurrentPage == p ? "ut-pagination-btn--active" : "")">
+                                    @p
+                                </button>
+                            }
+                            else
+                            {
+                                <span class="ut-pagination-ellipsis">...</span>
+                            }
+                        }
+                        <button type="button" @onclick="() => LoadProducts(CurrentPage + 1)" disabled="@(CurrentPage == TotalPages)" title="Halaman Selanjutnya"
+                                class="ut-pagination-btn">
+                            <svg style="width: 16px; height: 16px;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                            </svg>
+                        </button>
+                        <button type="button" @onclick="() => LoadProducts(TotalPages)" disabled="@(CurrentPage == TotalPages)" title="Halaman Terakhir"
+                                class="ut-pagination-btn">
+                            <svg style="width: 16px; height: 16px;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 5l7 7-7 7m-8-14l7 7-7 7" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+            }
+        }
+    </div>
+</div>
+
+@* Product Detail Modal *@
+@if (ShowProductModal && SelectedProduct != null)
+{
+    <div class="ut-modal-backdrop" role="dialog" aria-modal="true" @onclick="CloseProductModal">
+        <div class="ut-modal-container ut-modal-container--lg" @onclick:stopPropagation="true">
+            <div class="ut-modal-header">
+                <h3 class="ut-modal-title">Detail Barang</h3>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <button type="button" @onclick="async () => { if (HistoryModalRef != null) await HistoryModalRef.Open(SelectedProduct!); }"
+                            class="ut-btn ut-btn--secondary ut-btn--xs">
+                        <svg style="width: 14px; height: 14px;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                  d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+                        </svg>
+                        Riwayat Peminjam
+                    </button>
+                    <button type="button" @onclick="CloseProductModal" class="ut-modal-close-btn" aria-label="Tutup">
+                        <svg style="width: 16px; height: 16px;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+            <div class="ut-modal-body">
+                @if (!string.IsNullOrEmpty(ModalError))
+                {
+                    <div class="ut-alert ut-alert--danger" style="margin-bottom: 16px;">
+                        <svg style="width: 16px; height: 16px; flex-shrink: 0;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                  d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                        </svg>
+                        <span>@ModalError</span>
+                    </div>
+                }
+                <div class="pmodal-grid">
+                    <div class="pmodal-gallery">
+                        <div class="pmodal-main-image-box"
+                             onmousemove="const r=this.getBoundingClientRect();const x=(event.clientX-r.left)/r.width*100;const y=(event.clientY-r.top)/r.height*100;const i=this.querySelector('img');i.style.transformOrigin=`${x}% ${y}%`;i.style.transform='scale(2)';"
+                             onmouseleave="const i=this.querySelector('img');i.style.transformOrigin='center';i.style.transform='scale(1)';">
+                            <img src="@GetImageUrl(SelectedMainImage)"
+                                 class="pmodal-main-image"
+                                 onerror="this.onerror=null;this.src='https://placehold.co/600x400?text=No+Picture';">
+                        </div>
+                        @if (ModalImages.Count > 1)
+                        {
+                            <div class="pmodal-thumb-row">
+                                @foreach (var img in ModalImages)
+                                {
+                                    <button type="button" @onclick="() => SelectedMainImage = img"
+                                            class="pmodal-thumb-btn @(SelectedMainImage == img ? "pmodal-thumb-btn--active" : "")">
+                                        <img src="@GetImageUrl(img)" />
+                                    </button>
+                                }
+                            </div>
+                        }
+                    </div>
+
+                    <div class="pmodal-details">
+                        <div>
+                            <h4 class="pmodal-product-title">@SelectedProduct.name</h4>
+                            <code class="pmodal-product-sku">@SelectedProduct.sku</code>
+                            
+                            @if (!string.IsNullOrEmpty(SelectedProduct.description))
+                            {
+                                <div class="pmodal-desc-box">
+                                    <h5 class="pmodal-desc-title">Deskripsi Produk</h5>
+                                    <p class="pmodal-desc-text">@SelectedProduct.description</p>
+                                </div>
+                            }
+                        </div>
+
+                        @if (SelectedProduct.ProductVariants != null && SelectedProduct.ProductVariants.Any())
+                        {
+                            var colors = SelectedProduct.ProductVariants.Select(v => v.color).Where(c => !string.IsNullOrEmpty(c)).Distinct().ToList();
+                            var sizes = SelectedProduct.ProductVariants.Select(v => v.size).Where(s => !string.IsNullOrEmpty(s)).Distinct().ToList();
+
+                            <div class="pmodal-variants-section">
+                                @if (colors.Any())
+                                {
+                                    <div class="pmodal-variant-col">
+                                        <label class="pmodal-variant-label">Jenis / Tipe</label>
+                                        <div class="pmodal-variant-pills">
+                                            @foreach (var c in colors)
+                                            {
+                                                bool avail = SelectedProduct.ProductVariants.Any(v => v.color == c &&
+                                                    (string.IsNullOrEmpty(SelectedVariantSize) || v.size == SelectedVariantSize));
+                                                <button type="button" @onclick="() => SelectColor(c!)"
+                                                        class="pmodal-variant-pill @(SelectedVariantColor == c ? "pmodal-variant-pill--active" : "") @(!avail ? "pmodal-variant-pill--disabled" : "")">
+                                                    @c
+                                                </button>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                                @if (sizes.Any())
+                                {
+                                    <div class="pmodal-variant-col">
+                                        <label class="pmodal-variant-label">Ukuran</label>
+                                        <div class="pmodal-variant-pills">
+                                            @foreach (var s in sizes)
+                                            {
+                                                bool avail = SelectedProduct.ProductVariants.Any(v => v.size == s &&
+                                                    (string.IsNullOrEmpty(SelectedVariantColor) || v.color == SelectedVariantColor));
+                                                <button type="button" @onclick="() => SelectSize(s!)"
+                                                        class="pmodal-variant-pill @(SelectedVariantSize == s ? "pmodal-variant-pill--active" : "") @(!avail ? "pmodal-variant-pill--disabled" : "")">
+                                                    @s
+                                                </button>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        }
+
+                        <div>
+                            <label class="pmodal-variant-label">Jumlah <span style="color: var(--ut-danger);">*</span></label>
+                            <div class="pmodal-qty-control">
+                                <button type="button" @onclick="() => { if(SelectedQuantity > 1) SelectedQuantity--; }" class="pmodal-qty-btn">-</button>
+                                <input type="number" @bind="SelectedQuantity" @bind:event="oninput" min="1" max="@GetMaxStock()" class="pmodal-qty-input">
+                                <button type="button" @onclick="() => { if(SelectedQuantity < GetMaxStock()) SelectedQuantity++; }" class="pmodal-qty-btn">+</button>
+                            </div>
+                            <p style="font-size: 0.65rem; color: var(--ut-muted); margin-top: 4px;">Sisa @GetMaxStock() @(SelectedProduct.Unit?.name ?? "unit")</p>
+                        </div>
+
+                        <div class="pmodal-footer-card">
+                            <div>
+                                <span style="font-size: 0.6rem; color: var(--ut-muted); font-weight: 700; text-transform: uppercase;">Kredit</span>
+                                <div style="font-size: 1.1rem; font-weight: 800; color: var(--ut-dark);">- <span style="font-size: 0.65rem; color: var(--ut-muted); font-weight: normal;">poin</span></div>
+                            </div>
+                            <button type="button" @onclick="AddToCart" disabled="@(GetMaxStock() <= 0)" class="pmodal-add-cart-btn">
+                                @(GetMaxStock() <= 0 ? "Stok Habis" : "+ Pengajuan")
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<ProductHistoryModal @ref="HistoryModalRef" />
+
+@code {
+    private List<Product>? Products;
+    private List<Category>? Categories;
+    private int? SelectedCategoryId;
+    private string SearchQuery = "";
+    private System.Threading.CancellationTokenSource? _searchCts;
+    private int CurrentPage = 1;
+    private int TotalPages = 0;
+    private int TotalItems = 0;
+    private const int PageSize = 15;
+    private bool IsLoadingData = false;
+
+    private bool ShowProductModal = false;
+    private Product? SelectedProduct;
+    private int SelectedQuantity = 1;
+    private string SelectedMainImage = "";
+    private List<string> ModalImages = new();
+    private int? SelectedVariantId;
+    private string? SelectedVariantColor;
+    private string? SelectedVariantSize;
+    private string? ModalError;
+    
+    private ProductHistoryModal? HistoryModalRef;
+
+    protected override async Task OnInitializedAsync()
+    {
+        CartService.OnChange += StateHasChanged;
+        DashboardState.OnDashboardUpdated += DashboardUpdated;
+        await LoadProducts(1);
+        Categories = await ProductService.GetCategoriesForCatalogAsync(1);
+    }
+
+    private bool _disposed;
+
+    private async void DashboardUpdated()
+    {
+        if (_disposed) return;
+        try
+        {
+            await InvokeAsync(async () =>
+            {
+                if (_disposed) return;
+                Categories = await ProductService.GetCategoriesForCatalogAsync(1);
+                if (SelectedCategoryId.HasValue && (Categories == null || !Categories.Any(c => c.id == SelectedCategoryId.Value)))
+                {
+                    SelectedCategoryId = null;
+                }
+                await LoadProducts(CurrentPage);
+                StateHasChanged();
+            });
+        }
+        catch (Exception)
+        {
+            // Prevent circuit crash from background dashboard refresh
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        CartService.OnChange -= StateHasChanged;
+        DashboardState.OnDashboardUpdated -= DashboardUpdated;
+    }
+
+    private async Task LoadProducts(int page)
+    {
+        IsLoadingData = true;
+        StateHasChanged();
+        try
+        {
+            CurrentPage = page;
+            var (products, totalItems, totalPages) = await ProductService.GetCatalogProductsAsync(1, SelectedCategoryId, SearchQuery, page, PageSize);
+            Products = products;
+            TotalItems = totalItems;
+            TotalPages = totalPages;
+        }
+        finally
+        {
+            IsLoadingData = false;
+        }
+    }
+
+    private List<int?> GetPageNumbers()
+    {
+        var pages = new List<int?>();
+        if (TotalPages <= 7)
+        {
+            for (int i = 1; i <= TotalPages; i++) pages.Add(i);
+            return pages;
+        }
+
+        pages.Add(1);
+        int start = Math.Max(2, CurrentPage - 1);
+        int end = Math.Min(TotalPages - 1, CurrentPage + 1);
+
+        if (start > 2) pages.Add(null);
+
+        for (int i = start; i <= end; i++) pages.Add(i);
+
+        if (end < TotalPages - 1) pages.Add(null);
+
+        pages.Add(TotalPages);
+        return pages;
+    }
+
+    private async Task FilterByCategory(int? catId)
+    {
+        SelectedCategoryId = catId;
+        await LoadProducts(1);
+    }
+
+    private async Task OnSearchInput(ChangeEventArgs e)
+    {
+        SearchQuery = e.Value?.ToString() ?? "";
+        _searchCts?.Cancel();
+        _searchCts = new System.Threading.CancellationTokenSource();
+        var token = _searchCts.Token;
+        try
+        {
+            await Task.Delay(300, token);
+            if (!token.IsCancellationRequested)
+                await LoadProducts(1);
+        }
+        catch (TaskCanceledException) { }
+    }
+
+    private void OpenProductModal(Product product)
+    {
+        ModalError = null;
+        SelectedProduct = product;
+        SelectedQuantity = 1;
+        ModalImages.Clear();
+
+        if (!string.IsNullOrEmpty(product.image))
+            ModalImages.Add(NormalizeImage(product.image));
+
+        if (!string.IsNullOrEmpty(product.images))
+        {
+            try
+            {
+                var extra = System.Text.Json.JsonSerializer.Deserialize<List<string>>(product.images);
+                if (extra != null) ModalImages.AddRange(extra.Select(NormalizeImage));
+            }
+            catch { }
+        }
+        ModalImages = ModalImages.Where(i => !string.IsNullOrEmpty(i)).Distinct().ToList();
+        SelectedMainImage = ModalImages.FirstOrDefault() ?? "";
+
+        SelectedVariantColor = null;
+        SelectedVariantSize = null;
+        SelectedVariantId = null;
+
+        if (product.ProductVariants != null && product.ProductVariants.Any())
+        {
+            var first = product.ProductVariants.First();
+            SelectedVariantColor = first.color;
+            SelectedVariantSize = first.size;
+            SelectedVariantId = first.id;
+            if (!string.IsNullOrEmpty(first.image))
+                SelectedMainImage = NormalizeImage(first.image);
+        }
+        ShowProductModal = true;
+    }
+
+    private void CloseProductModal()
+    {
+        ShowProductModal = false;
+        SelectedProduct = null;
+    }
+
+    private void SelectColor(string color)
+    {
+        SelectedVariantColor = color;
+        if (SelectedProduct?.ProductVariants != null &&
+            !SelectedProduct.ProductVariants.Any(v => v.color == color && v.size == SelectedVariantSize))
+        {
+            SelectedVariantSize = SelectedProduct.ProductVariants.FirstOrDefault(v => v.color == color)?.size;
+        }
+        UpdateVariant();
+    }
+
+    private void SelectSize(string size)
+    {
+        SelectedVariantSize = size;
+        if (SelectedProduct?.ProductVariants != null &&
+            !SelectedProduct.ProductVariants.Any(v => v.size == size && v.color == SelectedVariantColor))
+        {
+            SelectedVariantColor = SelectedProduct.ProductVariants.FirstOrDefault(v => v.size == size)?.color;
+        }
+        UpdateVariant();
+    }
+
+    private void UpdateVariant()
+    {
+        if (SelectedProduct?.ProductVariants == null) return;
+        var v = SelectedProduct.ProductVariants.FirstOrDefault(v =>
+            v.color == SelectedVariantColor && v.size == SelectedVariantSize)
+            ?? SelectedProduct.ProductVariants.FirstOrDefault(v => v.color == SelectedVariantColor)
+            ?? SelectedProduct.ProductVariants.First();
+        SelectedVariantColor = v.color;
+        SelectedVariantSize = v.size;
+        SelectedVariantId = v.id;
+        if (!string.IsNullOrEmpty(v.image)) SelectedMainImage = NormalizeImage(v.image);
+        SelectedQuantity = 1;
+    }
+
+    private int GetMaxStock()
+    {
+        if (SelectedVariantId.HasValue && SelectedProduct?.ProductVariants != null)
+        {
+            var v = SelectedProduct.ProductVariants.FirstOrDefault(v => v.id == SelectedVariantId.Value);
+            if (v != null) return v.stock;
+        }
+        return SelectedProduct?.current_stock ?? 0;
+    }
+
+    private void AddToCart()
+    {
+        if (SelectedProduct == null || SelectedQuantity <= 0) return;
+        int maxStock = GetMaxStock();
+        if (SelectedQuantity > maxStock) { ModalError = "Stok tidak mencukupi."; return; }
+
+        CartService.AddToCart(new CartItem
+        {
+            Sku = SelectedProduct.sku ?? "",
+            Name = SelectedProduct.name ?? "",
+            Quantity = SelectedQuantity,
+            RequestType = "BORROW",
+            BaseCredit = 0,
+            MaxStock = maxStock,
+            UnitName = SelectedProduct.Unit?.name ?? "unit",
+            ProductVariantId = SelectedVariantId,
+            VariantColor = SelectedVariantColor,
+            VariantSize = SelectedVariantSize
+        });
+
+        var name = SelectedProduct.name;
+        CloseProductModal();
+        CartService.ShowToast($"\"{name}\" ditambahkan ke keranjang.");
+    }
+
+    private string GetProductImage(Product p)
+    {
+        if (!string.IsNullOrEmpty(p.image)) return GetImageUrl(p.image);
+        if (!string.IsNullOrEmpty(p.images))
+        {
+            try
+            {
+                var list = System.Text.Json.JsonSerializer.Deserialize<List<string>>(p.images);
+                if (list?.Any() == true) return GetImageUrl(list[0]);
+            }
+            catch { }
+        }
+        return "https://placehold.co/600x400?text=No+Picture";
+    }
+
+    private string NormalizeImage(string? img)
+    {
+        if (string.IsNullOrWhiteSpace(img)) return "";
+        var s = img.Trim();
+        if (s.StartsWith("/")) s = s[1..];
+        return s;
+    }
+
+    private string GetImageUrl(string? img)
+    {
+        var n = NormalizeImage(img);
+        if (string.IsNullOrEmpty(n)) return "";
+        if (n.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || n.StartsWith("https://",
+StringComparison.OrdinalIgnoreCase)) return n;
+        if (n.StartsWith("images/", StringComparison.OrdinalIgnoreCase) || n.StartsWith("storage/",
+StringComparison.OrdinalIgnoreCase)) return "/" + n;
+        return $"/storage/{n}";
+    }
+}
+

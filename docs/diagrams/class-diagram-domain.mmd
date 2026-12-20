@@ -1,0 +1,260 @@
+classDiagram
+    direction LR
+
+    %% ===================== IDENTITY =====================
+    class User {
+        +int id
+        +string name
+        +string nrp
+        +string email
+        +int poin
+        +DateTime email_verified_at
+        +string password
+        +string role
+        +int division_id
+        +string remember_token
+        +DateTime created_at
+        +DateTime updated_at
+    }
+
+    class Division {
+        +int id
+        +string name
+        +string description
+        +DateTime created_at
+        +DateTime updated_at
+    }
+
+    class AdminRole {
+        +Guid Id
+        +string RoleName
+        +string Description
+        +string Permissions
+        +bool IsActive
+        +DateTime CreatedAt
+        +string CreatedBy
+        +DateTime UpdatedAt
+        +string UpdatedBy
+    }
+
+    class UserAdminRole {
+        +Guid Id
+        +int UserId
+        +Guid AdminRoleId
+        +int CategoryId
+        +DateTime CreatedAt
+        +string CreatedBy
+    }
+
+    class ProfileRequest {
+        +int id
+        +int user_id
+        +string name
+        +string nrp
+        +string email
+        +int division_id
+        +string status
+        +DateTime created_at
+        +DateTime updated_at
+    }
+
+    class PasswordResetToken {
+        +int Id
+        +string Email
+        +string Token
+        +DateTime Expiration
+        +bool IsUsed
+        +DateTime CreatedAt
+    }
+
+    class AppSessionCache {
+        +string Id
+        +byte[] Value
+        +DateTimeOffset ExpiresAtTime
+        +long SlidingExpirationInSeconds
+        +DateTimeOffset AbsoluteExpiration
+    }
+
+    %% ===================== CATALOG =====================
+    class Category {
+        +int id
+        +string name
+        +string description
+        +DateTime created_at
+        +DateTime updated_at
+    }
+
+    class Location {
+        +int id
+        +string name
+        +string description
+        +DateTime created_at
+        +DateTime updated_at
+    }
+
+    class Unit {
+        +int id
+        +string name
+        +DateTime created_at
+        +DateTime updated_at
+    }
+
+    class Product {
+        +int id
+        +string sku
+        +string barcode_type
+        +string name
+        +string transaction_type
+        +int value
+        +string image
+        +string images
+        +string description
+        +string position_image
+        +int category_id
+        +int location_id
+        +int unit_id
+        +int current_stock
+        +int initial_stock
+        +int min_stock
+        +int is_hidden
+        +DateTime created_at
+        +DateTime updated_at
+    }
+
+    class ProductVariant {
+        +int id
+        +int product_id
+        +string sku
+        +string color
+        +string size
+        +string image
+        +int stock
+        +int is_hidden
+        +DateTime created_at
+        +DateTime updated_at
+    }
+
+    %% ===================== TRANSACTIONS =====================
+    class Transaction {
+        +int id
+        +string group_id
+        +int product_id
+        +int product_variant_id
+        +string type
+        +string request_type
+        +string status
+        +int quantity
+        +int original_quantity
+        +int returned_quantity
+        +int pending_return_quantity
+        +int requester_id
+        +int approver_id
+        +int staff_inventory_approver_id
+        +int admin_approver_id
+        +int manager_approver_id
+        +int division_id
+        +string applicant_name
+        +string applicant_nrp
+        +string used_by
+        +string notes
+        +string event_name
+        +DateTime event_date
+        +DateTime event_end_date
+        +int borrow_duration_days
+        +DateTime borrow_start_date
+        +DateTime expected_return_date
+        +DateTime pickup_date
+        +DateTime original_pickup_date
+        +string staff_inventory_notes
+        +string admin_notes
+        +string manager_notes
+        +string rejection_reason
+        +string last_revision_stage
+        +string handover_photo
+        +string handover_notes
+        +string handover_recipient_name
+        +DateTime handover_timestamp
+        +string handover_uploaded_by
+        +DateTime handover_approved_at
+        +string documentation_photo
+        +string documentation_notes
+        +string documentation_link
+        +DateTime documentation_uploaded_at
+        +string return_status
+        +string return_reason
+        +string return_condition
+        +string return_photo
+        +string return_rejection_reason
+        +int is_return_draft
+        +DateTime returned_at
+        +DateTime created_at
+        +DateTime updated_at
+    }
+
+    class StockLog {
+        +int id
+        +int transaction_id
+        +int product_id
+        +int stock_before
+        +int stock_after
+        +DateTime created_at
+        +DateTime updated_at
+    }
+
+    %% ===================== CORPU ASSETS =====================
+    class CorpuAsset {
+        +int id
+        +string asset_code
+        +string name
+        +string description
+        +int category_id
+        +int location_id
+        +string condition
+        +string status
+        +string image
+        +DateTime created_at
+        +DateTime updated_at
+    }
+
+    class CorpuAssetAssignment {
+        +int id
+        +int corpu_asset_id
+        +int user_id
+        +string custom_user_name
+        +int assigned_by_user_id
+        +DateTime assigned_at
+        +DateTime expected_return_date
+        +DateTime returned_at
+        +string initial_condition
+        +string final_condition
+        +string notes
+        +string status
+    }
+
+    %% ===================== RELATIONSHIPS =====================
+    Division "1" --> "0..*" User : has
+    User "1" --> "0..*" UserAdminRole : assigned
+    AdminRole "1" --> "0..*" UserAdminRole : grants
+    Category "0..1" --> "0..*" UserAdminRole : scopes
+    User "1" --> "0..*" ProfileRequest : submits
+    Division "0..1" --> "0..*" ProfileRequest : requested
+    User "1" ..> "0..*" PasswordResetToken : by email
+
+    Category "0..1" --> "0..*" Product : groups
+    Location "0..1" --> "0..*" Product : stores
+    Unit "0..1" --> "0..*" Product : measures
+    Product "1" *-- "0..*" ProductVariant : variants
+
+    Product "1" --> "0..*" Transaction : requested in
+    ProductVariant "0..1" --> "0..*" Transaction : requested in
+    User "1" --> "0..*" Transaction : requester
+    User "0..1" --> "0..*" Transaction : approver / SI / admin / manager
+    Division "0..1" --> "0..*" Transaction : charged to
+    Transaction "1" --> "0..*" StockLog : logs
+    Product "1" --> "0..*" StockLog : stock history
+
+    Category "0..1" --> "0..*" CorpuAsset : groups
+    Location "0..1" --> "0..*" CorpuAsset : stores
+    CorpuAsset "1" *-- "0..*" CorpuAssetAssignment : assignments
+    User "0..1" --> "0..*" CorpuAssetAssignment : holder
+    User "1" --> "0..*" CorpuAssetAssignment : assigned by
